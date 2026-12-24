@@ -407,6 +407,12 @@ impl Service {
         let _ = self.tx.send(Ask::Look);
     }
 
+    /// Carry on looking after a pairing that failed (what went wrong stays in `Status::paired`).
+    pub fn look_again(&self) {
+        self.core.looking.store(true, Ordering::Relaxed);
+        let _ = self.tx.send(Ask::Look);
+    }
+
     pub fn pair(&self, to: SocketAddr, code: &str) {
         self.pairing_starts();
         let _ = self.tx.send(Ask::Pair {
@@ -951,6 +957,8 @@ impl Core {
         }
         let path = inc.finish(&self.dir.join("replaced")).map_err(said)?;
         lock(&self.songs).received(song, &path);
+        // (counted properly at the next look through the folders)
+        self.with(|s| s.songs = (s.songs.0 + 1, s.songs.1 + song.size));
         self.host.log(&format!("sync: received {}", path.display()));
         Ok(into)
     }

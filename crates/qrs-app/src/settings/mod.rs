@@ -1,5 +1,5 @@
 //! Settings (F2, or the Settings strip on the home page): every setting of the app in one panel floating over the
-//! page you were on, in six pages (port of rsplay/settingsview.py, rebuilt in P35.3 on the settings review, D92;
+//! page you were on, in seven pages (port of rsplay/settingsview.py, rebuilt in P35.3 on the settings review, D92;
 //! the Sound page's devices are new, on `qrs_audio::devices`). Common things first, rare ones in "›" folds:
 //!
 //!     Sound     the guided setup's status, [the instrument on this input], the guitar input and the output (the
@@ -14,6 +14,7 @@
 //!               order, the quickRS Widget card; fold: more looks (knobs, note colours and boxes, the lyrics' line)
 //!     Library   song folders (add, remove, RS's dlc folder or not), rescan, the song list, RS's keys
 //!               (folded once found); fold: the recordings folders
+//!     Sync      your other devices over the home Wi-Fi: on or off, pairing, what's synced
 //!     About     this version and its updates, report a bug, the first-time setup again, Reset all settings…
 //!
 //! P54.5 (D208): eight pages became six (quickRS Widget is Display's card, Neural Amp Modeler Tone's fold), and a
@@ -33,8 +34,6 @@
 
 mod audio;
 mod convert;
-#[cfg(not(target_os = "android"))]
-mod tabs;
 pub mod fastout;
 mod guide;
 mod library;
@@ -45,6 +44,9 @@ mod pages;
 mod play_along;
 pub mod reset;
 mod setup;
+mod sync;
+#[cfg(not(target_os = "android"))]
+mod tabs;
 mod timing;
 mod timing_tool;
 mod tone;
@@ -204,6 +206,8 @@ pub struct SettingsView {
     outputs_all: Vec<Choice>,
     /// The Neural Amp Modeler page's state (its guided setup's step, a TONE3000 pick, the key being typed).
     nam: nam::NamPage,
+    /// Sync: another device's code being entered.
+    sync_entry: Option<sync::Entry>,
     /// About's backups as last listed, and when (listed again every few seconds while the page is up: P54.39c).
     backups: Option<(std::time::Instant, Vec<qrs_library::backup::Backup>)>,
 }
@@ -219,6 +223,7 @@ pub fn page_intro(section: &str) -> (&'static str, &'static str) {
             "Display",
             "How quickRS looks: the theme, text size, the highway and the widget.",
         ),
+        "sync" => ("Sync", "Your songs, scores and settings on all your devices."),
         "about" => (
             "About",
             "This version, updates, reporting a bug and running the setup again.",
@@ -285,6 +290,7 @@ impl SettingsView {
             inputs_all: Vec::new(),
             outputs_all: Vec::new(),
             nam: nam::NamPage::default(),
+            sync_entry: None,
             backups: None,
         };
         v.show(section);
@@ -412,6 +418,15 @@ impl SettingsView {
             self.scroll = 4000.0;
             return;
         }
+        if section.starts_with("sync_") {
+            // (the screenshots: Sync's page; the state stages it)
+            self.section = "sync";
+            self.scroll = 0.0;
+            if section.starts_with("sync_enter") {
+                self.stage_sync_entry();
+            }
+            return;
+        }
         if section == "library_rec" {
             // (the screenshots: the Library page's recordings folders, at its end)
             self.section = "library";
@@ -495,6 +510,9 @@ impl SettingsView {
             return;
         }
         if self.setup.is_some() && self.guide_here() && self.guide_key(ev) {
+            return;
+        }
+        if self.sync_key(ev) {
             return;
         }
         match ev {
@@ -641,6 +659,7 @@ impl SettingsView {
                     st.config.set(k, v);
                 }
                 self.changed(st, player);
+                st.apply_sync_switches();
             }
             "nota" => {
                 let mut m = st
@@ -706,6 +725,7 @@ impl SettingsView {
             "convert" => self.convert_act(st, arg),
             #[cfg(not(target_os = "android"))]
             "tabs" => self.tabs_act(st, arg),
+            "sync" => self.sync_act(st, arg),
             "savekeys" => self.save_keys(st),
             "recdir_change" | "recdir_open" | "recdir_reset" => self.rec_folder(st, verb, arg),
             "loadkeys" => self.load_keys_file(st),
@@ -923,6 +943,7 @@ impl SettingsView {
         draw: bool,
     ) {
         self.song_open = player.is_some();
+        self.sync_paired(st);
         if draw {
             self.draw(ui, st, area);
         }
@@ -1102,6 +1123,7 @@ impl SettingsView {
                     match sec {
                         "sound" => self.draw_sound(&mut child, st, body),
                         "display" => self.draw_display(&mut child, st, body),
+                        "sync" => self.draw_sync(&mut child, st, body),
                         "about" => self.draw_about(&mut child, st, body),
                         _ => self.draw_library(&mut child, st, body),
                     }
@@ -1145,8 +1167,8 @@ impl SettingsView {
         let Some(&(page, name, _)) = sections().iter().find(|p| p.0 == self.section) else {
             return y;
         };
-        // (About's is Reset all, on the page itself)
-        if page == "about" {
+        // (About's is Reset all, on the page itself; Sync's switches are kept by a reset, as folders are)
+        if matches!(page, "about" | "sync") {
             return y - px(18.0);
         }
         let label = format!("Reset {name} to defaults");

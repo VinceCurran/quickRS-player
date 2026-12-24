@@ -1,7 +1,7 @@
 //! Whole services, each with its own files, on this computer: paired with a code and synced over real connections.
 
 use std::collections::BTreeMap;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -364,7 +364,7 @@ fn a_bad_connection_loses_nothing() {
     sa.show_code();
     let code = sa.status().code.unwrap().0;
     b.0.busy.store(true, Ordering::Relaxed); // (paired, but no sync until the line is bad)
-    sb.pair(SocketAddr::from(via), &code);
+    sb.pair(via, &code);
     until("the pairing", || sb.status().paired.is_some());
     b.0.busy.store(false, Ordering::Relaxed);
     let whole = |x: &App, last: &mut usize| {

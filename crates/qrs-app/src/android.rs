@@ -4,12 +4,15 @@
 //! `/sdcard/Android/data/<package>/files`, and a `songs` folder inside it is read for psarcs and feedpaks.
 //! Copy songs and keys.json there over USB or with `adb push`.
 
+use std::os::fd::FromRawFd;
+use std::path::Path;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use eframe::egui;
-use jni::JavaVM;
-use jni::objects::{JObject, JValue};
+use jni::objects::{JObject, JString, JValue};
+use jni::{JNIEnv, JavaVM};
 use winit::platform::android::activity::AndroidApp;
 
 const MIC: &str = "android.permission.RECORD_AUDIO";
@@ -25,7 +28,12 @@ fn has_permission(vm: &JavaVM, activity: &JObject, perm: &str) -> jni::errors::R
     let mut env = vm.attach_current_thread()?;
     let p = env.new_string(perm)?;
     let r = env
-        .call_method(activity, "checkSelfPermission", "(Ljava/lang/String;)I", &[JValue::Object(&p)])?
+        .call_method(
+            activity,
+            "checkSelfPermission",
+            "(Ljava/lang/String;)I",
+            &[JValue::Object(&p)],
+        )?
         .i()?;
     Ok(r == 0) // PackageManager.PERMISSION_GRANTED
 }
@@ -71,6 +79,190 @@ fn ask_for_microphone(app: &AndroidApp) {
     });
 }
 
+/// The running app, for what's asked of the system later (`android_main` sets it).
+static APP: OnceLock<AndroidApp> = OnceLock::new();
+
+/// Run `f` with the Java side's environment and the activity, on any thread; a Java exception is the error, by its
+/// own words.
+fn with_activity<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>) -> Result<T, String> {
+    let app = APP.get().ok_or("quickRS isn't running as an app")?;
+    // SAFETY: the VM and the activity outlive the app's threads
+    let vm =
+        unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }.map_err(|e| e.to_string())?;
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+    let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+    let r = env.with_local_frame(32, |env| f(env, &activity));
+    if let Ok(true) = env.exception_check() {
+        let thrown = env.exception_occurred();
+        let _ = env.exception_clear();
+        if let Ok(t) = thrown {
+            let words = env
+                .call_method(&t, "toString", "()Ljava/lang/String;", &[])
+                .and_then(|v| v.l())
+                .and_then(|o| Ok(env.get_string(&JString::from(o))?.into()));
+            let _ = env.exception_clear();
+            if let Ok(w) = words {
+                return Err(w);
+            }
+        }
+    }
+    r.map_err(|e| e.to_string())
+}
+
+/// The device's model, as its maker names it ("SM-X710").
+pub fn model() -> Option<String> {
+    with_activity(|env, _| {
+        let o = env
+            .get_static_field("android/os/Build", "MODEL", "Ljava/lang/String;")?
+            .l()?;
+        Ok(env.get_string(&JString::from(o))?.into())
+    })
+    .ok()
+}
+
+/// Offer a file to the other apps (the system's share sheet). A copy goes in Download/quickRS through the media
+/// store, which needs no permission, and that copy's address is what's sent: the file itself is in the app's own
+/// folder, closed to the others.
+pub fn share_file(file: &Path, name: &str) -> Result<(), String> {
+    const FOLDER: &str = "Download/quickRS/";
+    let mut from = std::fs::File::open(file).map_err(|e| e.to_string())?;
+    let sdk = with_activity(|env, _| {
+        env.get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
+            .i()
+    })?;
+    if sdk < 29 {
+        return Err(format!(
+            "this needs Android 10. The song's file is {}",
+            file.display()
+        ));
+    }
+    let to = with_activity(|env, activity| {
+        let resolver = env
+            .call_method(
+                activity,
+                "getContentResolver",
+                "()Landroid/content/ContentResolver;",
+                &[],
+            )?
+            .l()?;
+        let downloads = downloads(env)?;
+        // (the copy shared before, or each share leaves another)
+        let clause = env.new_string("_display_name=? AND relative_path=?")?;
+        let (jname, folder) = (env.new_string(name)?, env.new_string(FOLDER)?);
+        let args = env.new_object_array(2, "java/lang/String", JObject::null())?;
+        env.set_object_array_element(&args, 0, &jname)?;
+        env.set_object_array_element(&args, 1, &folder)?;
+        env.call_method(
+            &resolver,
+            "delete",
+            "(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I",
+            &[
+                JValue::Object(&downloads),
+                JValue::Object(&clause),
+                JValue::Object(&args),
+            ],
+        )?;
+        let values = env.new_object("android/content/ContentValues", "()V", &[])?;
+        for (k, v) in [
+            ("_display_name", name),
+            ("mime_type", "application/octet-stream"),
+            ("relative_path", FOLDER),
+        ] {
+            let (k, v) = (env.new_string(k)?, env.new_string(v)?);
+            env.call_method(
+                &values,
+                "put",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Object(&k), JValue::Object(&v)],
+            )?;
+        }
+        let uri = env
+            .call_method(
+                &resolver,
+                "insert",
+                "(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;",
+                &[JValue::Object(&downloads), JValue::Object(&values)],
+            )?
+            .l()?;
+        if uri.is_null() {
+            return Ok(None);
+        }
+        let mode = env.new_string("w")?;
+        let pfd = env
+            .call_method(
+                &resolver,
+                "openFileDescriptor",
+                "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;",
+                &[JValue::Object(&uri), JValue::Object(&mode)],
+            )?
+            .l()?;
+        if pfd.is_null() {
+            return Ok(None);
+        }
+        let fd = env.call_method(&pfd, "detachFd", "()I", &[])?.i()?;
+        // SAFETY: detached, so it's ours to close
+        let to = unsafe { std::fs::File::from_raw_fd(fd) };
+        Ok(Some((to, env.new_global_ref(&uri)?)))
+    })?;
+    let (mut to, uri) = to.ok_or("Android wouldn't make a file in Download")?;
+    std::io::copy(&mut from, &mut to).map_err(|e| format!("the copy in Download wasn't finished: {e}"))?;
+    drop(to); // (closed before it's read)
+    with_activity(|env, activity| {
+        let action = env.new_string("android.intent.action.SEND")?;
+        let intent = env.new_object(
+            "android/content/Intent",
+            "(Ljava/lang/String;)V",
+            &[JValue::Object(&action)],
+        )?;
+        let kind = env.new_string("application/octet-stream")?;
+        env.call_method(
+            &intent,
+            "setType",
+            "(Ljava/lang/String;)Landroid/content/Intent;",
+            &[JValue::Object(&kind)],
+        )?;
+        let extra = env.new_string("android.intent.extra.STREAM")?;
+        env.call_method(
+            &intent,
+            "putExtra",
+            "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;",
+            &[JValue::Object(&extra), JValue::Object(uri.as_obj())],
+        )?;
+        // FLAG_GRANT_READ_URI_PERMISSION
+        env.call_method(
+            &intent,
+            "addFlags",
+            "(I)Landroid/content/Intent;",
+            &[JValue::Int(1)],
+        )?;
+        let title = env.new_string("Share this song")?;
+        let chooser = env
+            .call_static_method(
+                "android/content/Intent",
+                "createChooser",
+                "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+                &[JValue::Object(&intent), JValue::Object(&title)],
+            )?
+            .l()?;
+        env.call_method(
+            activity,
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[JValue::Object(&chooser)],
+        )?;
+        Ok(())
+    })
+}
+
+fn downloads<'a>(env: &mut JNIEnv<'a>) -> jni::errors::Result<JObject<'a>> {
+    env.get_static_field(
+        "android/provider/MediaStore$Downloads",
+        "EXTERNAL_CONTENT_URI",
+        "Landroid/net/Uri;",
+    )?
+    .l()
+}
+
 /// The app's files folder, where the data and the songs go.
 pub fn files_dir(app: &AndroidApp) -> std::path::PathBuf {
     app.external_data_path()
@@ -92,6 +284,7 @@ fn android_main(app: AndroidApp) {
     unsafe { std::env::set_var("QUICKRS_DATA", &files) };
     log::info!("quickRS data in {}", files.display());
     ask_for_microphone(&app);
+    let _ = APP.set(app.clone());
     crate::applog::mark_start();
     let args = match crate::app::Args::parse(std::iter::empty()) {
         Ok(a) => a,

@@ -3888,6 +3888,7 @@ dependencies = [
  "qrs-audio",
  "qrs-formats",
  "qrs-library",
+ "qrs-sync",
  "qrs-ui",
  "raw-window-handle",
  "rfd",

@@ -49,6 +49,7 @@ mod room;
 mod scales;
 mod settings;
 mod setup;
+mod share;
 mod shortcut;
 #[cfg(feature = "shots")]
 mod shotclock;
@@ -58,6 +59,7 @@ mod shots;
 mod songtones;
 mod state;
 mod strum;
+mod sync;
 mod tabsong;
 mod timing_cal;
 mod tones;
