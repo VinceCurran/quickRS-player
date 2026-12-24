@@ -285,18 +285,21 @@ fn round_to(v: f64, places: i32) -> f64 {
 impl UserData {
     pub fn load(path: impl Into<PathBuf>) -> UserData {
         let path = path.into();
-        let mut u = UserData {
-            path: path.clone(),
-            ..Default::default()
+        let (d, unreadable) = match crate::paths::read_json_file(&path) {
+            crate::paths::JsonFile::Object(d) => (d, None),
+            crate::paths::JsonFile::Unreadable(why) => (Map::new(), Some(why)),
+            _ => (Map::new(), None),
         };
-        let mut d = match crate::paths::read_json_file(&path) {
-            crate::paths::JsonFile::Object(d) => d,
-            crate::paths::JsonFile::Unreadable(why) => {
-                u.unreadable = Some(why);
-                return u;
-            }
-            _ => return u,
-        };
+        UserData {
+            path,
+            unreadable,
+            ..UserData::from_json(d)
+        }
+    }
+
+    /// The user data in a userdata.json's object (with no path of its own).
+    pub fn from_json(mut d: Map<String, Value>) -> UserData {
+        let mut u = UserData::default();
         if let Some(Value::Array(f)) = d.remove("favorites") {
             u.favorites = f.iter().filter_map(|v| v.as_str().map(String::from)).collect();
         }

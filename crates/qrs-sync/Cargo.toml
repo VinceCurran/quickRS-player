@@ -1,0 +1,27 @@
+[package]
+name = "qrs-sync"
+description = "Songs, scores and settings kept the same on a player's own devices, over the home network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+qrs-library.workspace = true
+serde.workspace = true
+# (float_roundtrip: a time read back is the number that was written, so two devices' copies compare equal)
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2.workspace = true
+flate2.workspace = true
+getrandom.workspace = true
+# the pairing code (SPAKE2: a short code no one listening can work out) and the encrypted link (Noise)
+spake2 = "0.4"
+snow = { version = "0.10", default-features = false, features = ["std", "use-chacha20poly1305", "use-blake2", "use-curve25519", "use-getrandom"] }
+# this device's own addresses, to ask on each network it's on
+if-addrs = "0.16"
+
+[dev-dependencies]
+tempfile = "3"

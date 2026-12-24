@@ -48,6 +48,10 @@ pub struct AppState {
     pub tabs: crate::tabsong::Tabs,
     /// The song just made from a tab, to open.
     pub tab_song: Option<std::path::PathBuf>,
+    /// Songs, scores and settings kept the same on your other devices.
+    pub sync: crate::sync::Sync,
+    /// A song being shared out.
+    pub share: crate::share::Sharing,
     /// A scan asked for while one was running (folders or keys changed): started when it's done.
     scan_pending: bool,
     /// There was no config.json at the start (the first run: the first-time setup opens, P23.14).
@@ -222,6 +226,8 @@ impl AppState {
             convert: Default::default(),
             tabs: Default::default(),
             tab_song: None,
+            sync: Default::default(),
+            share: None,
             scan_pending: false,
             first_run,
             whats_new: false,
@@ -288,6 +294,8 @@ impl AppState {
             convert: Default::default(),
             tabs: Default::default(),
             tab_song: None,
+            sync: Default::default(),
+            share: None,
             scan_pending: false,
             first_run: false,
             whats_new: false,
@@ -341,6 +349,8 @@ impl AppState {
         self.key_find_step();
         self.convert_step();
         self.tabs_step();
+        self.sync.frame();
+        self.share_step();
         if self.scan_pending && !self.scanning() {
             self.scan_pending = false;
             self.library
@@ -762,12 +772,15 @@ impl AppState {
         }
     }
 
-    /// Where a new song goes: the first song folder, or quickRS's own `songs` folder when there's none yet.
+    /// Where a new song goes: your first song folder, as for songs that sync brings (never the game's own, which isn't
+    /// synced), or quickRS's own when you have none.
     fn songs_home(&mut self) -> Result<std::path::PathBuf, String> {
-        if let Some(d) = self.config.library_dirs().into_iter().find(|d| d.is_dir()) {
+        use qrs_library::config::{default_songs_dir, is_rs_dlc};
+        let mine = |d: &std::path::PathBuf| d.is_dir() && !is_rs_dlc(d);
+        if let Some(d) = self.config.library_dirs().into_iter().find(mine) {
             return Ok(d);
         }
-        let d = self.data.root.join("songs");
+        let d = default_songs_dir(&self.data.root);
         std::fs::create_dir_all(&d).map_err(|e| format!("The songs folder can't be made: {e}"))?;
         self.add_folder(&d)?;
         Ok(d)
@@ -1018,6 +1031,7 @@ fn backup_on_new_version(data: &DataDir, config: &Config) {
 /// Settings › About's Restore: the backup's files put back (what's there now backed up first), this session kept
 /// from saving over them, and quickRS started again on them. Returns how many files came back.
 pub fn restore_backup(st: &mut AppState, b: &qrs_library::backup::Backup) -> Result<usize, String> {
+    st.sync.stop();
     crate::player::history::flush_all();
     let done = qrs_library::backup::restore(&st.data.backups(), &st.data.root, b, env!("CARGO_PKG_VERSION"))
         .map_err(|e| e.to_string())?;

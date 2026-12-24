@@ -285,6 +285,35 @@ enum Job {
         Sender<std::io::Result<(Vec<Best>, Outcome)>>,
     ),
     Levels(PathBuf, String, qrs_analysis::dyndiff::Saved, f64, f64),
+    /// A change to the whole file (sync's).
+    Edit(PathBuf, Edit, Sender<Result<(), String>>),
+}
+
+/// A change to progress.json's contents; what it returns: whether there was one, or why there couldn't be.
+pub type Edit = Box<dyn FnOnce(&mut Map<String, Value>) -> Result<bool, String> + Send>;
+
+/// Run `f` on progress.json's contents, saved when it changed them. One that's there but can't be read is an error,
+/// as in `record`.
+fn edit(path: &Path, f: Edit) -> Result<(), String> {
+    use qrs_library::paths::JsonFile;
+    let mut all = match qrs_library::paths::read_json_file(path) {
+        JsonFile::Object(m) => m,
+        JsonFile::Unreadable(e) => return Err(format!("progress.json couldn't be read ({e})")),
+        JsonFile::Missing | JsonFile::Bad => Map::new(),
+    };
+    if !f(&mut all)? {
+        return Ok(());
+    }
+    let text = serde_json::to_string(&Value::Object(all)).map_err(|e| e.to_string())?;
+    qrs_library::paths::write_atomic(path, &text).map_err(|e| format!("progress.json couldn't be saved: {e}"))
+}
+
+/// `edit` on the writer thread, waited for (not for the window's thread).
+pub fn edit_and_wait(path: &Path, f: Edit) -> Result<(), String> {
+    let (tx, rx) = channel();
+    queue(Job::Edit(path.to_path_buf(), f, tx));
+    rx.recv()
+        .unwrap_or_else(|_| Err("the change to progress.json stopped".into()))
 }
 
 /// Writes queued and not yet done, and a wake for `flush`.
@@ -303,6 +332,9 @@ fn run_job(job: Job) {
             if let Err(e) = store_levels(&path, &key, &saved, level, at) {
                 crate::applog::write(&format!("progress: couldn't keep the levels: {e}"));
             }
+        }
+        Job::Edit(path, f, reply) => {
+            let _ = reply.send(edit(&path, f));
         }
     }
 }

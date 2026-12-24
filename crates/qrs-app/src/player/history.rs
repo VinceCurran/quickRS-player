@@ -141,7 +141,7 @@ fn from_json(v: &Value) -> Option<SavedRun> {
 // that's there but can't be read is never saved over this session (a save is an error saying so), a damaged one is
 // kept as reviews.json.bad.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
@@ -351,6 +351,12 @@ pub fn save(path: &Path, key: &str, run: SavedRun) -> std::io::Result<Vec<SavedR
     if st.runs.len() > MAX_PARTS || st.runs.len() > DETAILED_PARTS {
         cap(&mut st.runs);
     }
+    write_later(&s, st, path);
+    Ok(out)
+}
+
+/// The runs in memory have changed: written on a thread.
+fn write_later(s: &Arc<Shared>, mut st: std::sync::MutexGuard<'_, Store>, path: &Path) {
     st.stamp += 1;
     st.pending += 1;
     drop(st);
@@ -374,7 +380,84 @@ pub fn save(path: &Path, key: &str, run: SavedRun) -> std::io::Result<Vec<SavedR
         lock(&s.m).pending -= 1;
         crate::applog::write(&format!("reviews: no thread to save on: {e}"));
     }
-    Ok(out)
+}
+
+// -- shared with another device (`crate::sync`) -----------------------------------------------------------------------
+
+/// Which runs are kept: when each part's were played.
+pub fn times(path: &Path) -> BTreeMap<String, Vec<f64>> {
+    let s = shared(path);
+    let st = wait_ready(&s);
+    st.runs
+        .iter()
+        .map(|(k, runs)| (k.clone(), runs.iter().map(|r| r.at).collect()))
+        .collect()
+}
+
+/// The runs a device that has `theirs` lacks and would keep, in reviews.json's shape: those among a part's newest
+/// `KEEP` of both together (an older best goes along only with a part it has no runs of), and no part older than all
+/// of a full list. What it would drop again isn't sent, or it would be at every sync.
+pub fn beyond(path: &Path, theirs: &BTreeMap<String, Vec<f64>>) -> Value {
+    let s = shared(path);
+    let st = wait_ready(&s);
+    let newest = |v: &Vec<f64>| v.iter().copied().fold(f64::MIN, f64::max);
+    let full = if theirs.len() >= MAX_PARTS {
+        theirs.values().map(newest).fold(f64::MAX, f64::min)
+    } else {
+        f64::MIN
+    };
+    let mut out = Map::new();
+    for (key, runs) in &st.runs {
+        let send: Vec<Value> = match theirs.get(key) {
+            None if runs.first().is_some_and(|r| r.at > full) => runs.iter().map(to_json).collect(),
+            None => Vec::new(),
+            Some(have) => {
+                let mut all: Vec<f64> = have.clone();
+                all.extend(runs.iter().map(|r| r.at).filter(|a| !have.contains(a)));
+                all.sort_by(|a, b| b.total_cmp(a));
+                all.truncate(KEEP);
+                runs.iter()
+                    .filter(|r| !have.contains(&r.at) && all.contains(&r.at))
+                    .map(to_json)
+                    .collect()
+            }
+        };
+        if !send.is_empty() {
+            out.insert(key.clone(), Value::Array(send));
+        }
+    }
+    Value::Object(out)
+}
+
+/// Another device's runs (in reviews.json's shape) put among these. Whether any was new.
+pub fn add(path: &Path, theirs: &Value) -> std::io::Result<bool> {
+    let new = theirs.as_object().map(parse).unwrap_or_default();
+    if new.is_empty() {
+        return Ok(false);
+    }
+    let s = shared(path);
+    let mut st = wait_ready(&s);
+    if let Load::Locked(why) = &st.load {
+        return Err(std::io::Error::other(format!(
+            "reviews.json couldn't be read ({why})"
+        )));
+    }
+    let mut changed = false;
+    for (key, runs) in new {
+        let mine = st.runs.entry(key).or_default();
+        let before: Vec<f64> = mine.iter().map(|r| r.at).collect();
+        mine.extend(
+            runs.into_iter()
+                .filter(|r| r.at.is_finite() && !before.contains(&r.at)),
+        );
+        cap_part(mine);
+        changed |= mine.iter().map(|r| r.at).ne(before.iter().copied());
+    }
+    if changed {
+        cap(&mut st.runs);
+        write_later(&s, st, path);
+    }
+    Ok(changed)
 }
 
 /// Wait for every save queued to be written (at exit, and in tests).
@@ -494,6 +577,36 @@ mod tests {
         let mut runs: Vec<SavedRun> = (0..6).map(|k| with(k as f64, k as f64 / 10.0)).collect();
         cap_part(&mut runs);
         assert_eq!(runs.len(), KEEP);
+    }
+
+    #[test]
+    fn two_devices_end_up_with_the_same_runs_and_then_have_nothing_to_send() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (a, b) = (a.path().join("reviews.json"), b.path().join("reviews.json"));
+        for at in [1.0, 4.0, 5.0] {
+            save(&a, "s|Lead", run(at)).unwrap();
+        }
+        for at in [2.0, 3.0, 6.0] {
+            save(&b, "s|Lead", run(at)).unwrap();
+        }
+        save(&b, "only b|Bass", run(9.0)).unwrap();
+        assert!(add(&a, &beyond(&b, &times(&a))).unwrap());
+        assert!(add(&b, &beyond(&a, &times(&b))).unwrap());
+        assert_eq!(times(&a), times(&b));
+        assert_eq!(times(&a)["s|Lead"], vec![6.0, 5.0, 4.0, 3.0]);
+        assert_eq!(load(&a, "only b|Bass")[0].notes, run(9.0).notes);
+        assert_eq!(beyond(&a, &times(&b)), json!({}));
+        assert_eq!(beyond(&b, &times(&a)), json!({}));
+        // an old best isn't sent over and over to a device that doesn't keep it
+        save(&a, "t|Lead", with(1.0, 0.99)).unwrap();
+        for at in 2..6 {
+            save(&a, "t|Lead", run(at as f64)).unwrap();
+            save(&b, "t|Lead", run(at as f64)).unwrap();
+        }
+        assert_eq!(beyond(&a, &times(&b)), json!({}));
+        assert!(!add(&b, &json!({"t|Lead": [to_json(&with(1.0, 0.1))]})).unwrap());
+        flush(&a);
+        flush(&b);
     }
 
     #[test]

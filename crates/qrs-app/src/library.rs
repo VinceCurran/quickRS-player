@@ -3651,6 +3651,19 @@ impl LibView {
             Align2::LEFT_TOP,
             None,
         );
+        let share = "Share this song";
+        let sw = button_width(&ctx, share, "", 12.0, false);
+        let sr = Rect::from_min_size(
+            pos2(panel.max.x - pad - sw, y + px(8.0) - px(15.0)),
+            vec2(sw, px(30.0)),
+        );
+        let style = ButtonStyle {
+            size: 12.0,
+            r: Some(10.0),
+            plain: true,
+            ..Default::default()
+        };
+        let shared = button(ui, sr, "picker-share", share, "", style).clicked();
         y += px(16.0) + px(14.0);
         let well = Rect::from_min_size(pos2(panel.min.x + pad, y), vec2(pw - 2.0 * pad, list_h));
         paint::well(&p, well, 20.0);
@@ -3773,7 +3786,7 @@ impl LibView {
             .get(self.picker_sel)
             .map(|a| a.name.clone())
             .unwrap_or_default();
-        let mut act: Option<&str> = None;
+        let mut act: Option<&str> = shared.then_some("share");
         // (narrow: the key cap goes, then the part's name, before the words are cut, P54.13)
         let full = format!("Play {part_name}");
         let fits = |l: &str, k: &str| button_width(&ctx, l, k, 16.0, true) <= play_w;
@@ -3821,6 +3834,10 @@ impl LibView {
             Some("play") => self.choose(st, self.picker_sel),
             Some("fav") => self.toggle_favorite(st, Some(g)),
             Some("addto") => self.menu = Some(g),
+            Some("share") => {
+                st.share_song(g);
+                self.picker = None; // (what it says shows on the list)
+            }
             Some(_) => self.picker = None,
             None => {
                 if let Some(i) = chose {

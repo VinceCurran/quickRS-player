@@ -5,24 +5,26 @@ use eframe::egui::{Key, Modifiers};
 
 /// The pages, in the side list's order: (id, name, the one-line hint under it). Six since P54.5 (D208): the note
 /// widget's page is a card on Display (was its own page, P52.3/D188) and NAM a section of Tone (was its own page,
-/// P37.15/D146).
-pub const PAGES: [(&str, &str, &str); 6] = [
+/// P37.15/D146). Sync made it seven.
+pub const PAGES: [(&str, &str, &str); 7] = [
     ("sound", "Sound", "instrument, devices, levels"),
     ("timing", "Timing", "sync, TURBO low latency"),
     ("tone", "Tone", "what you hear"),
     ("display", "Display", "look, highway, widget"),
     ("library", "Library", "folders, keys, recordings"),
+    ("sync", "Sync", "your other devices"),
     ("about", "About", "updates, bugs, setup"),
 ];
 
-/// A NAM build's pages: the same six, Tone's hint naming its amp captures.
-pub const PAGES_NAM: [(&str, &str, &str); 6] = [
+/// A NAM build's pages: the same seven, Tone's hint naming its amp captures.
+pub const PAGES_NAM: [(&str, &str, &str); 7] = [
     PAGES[0],
     PAGES[1],
     ("tone", "Tone", "what you hear, NAM captures"),
     PAGES[3],
     PAGES[4],
     PAGES[5],
+    PAGES[6],
 ];
 
 pub fn pages() -> &'static [(&'static str, &'static str, &'static str)] {
@@ -126,14 +128,14 @@ mod tests {
             assert_eq!(resolve(id), Some(id));
         }
         assert_eq!(resolve("nope"), None);
-        assert_eq!(pages_for(false).len(), 6);
+        assert_eq!(pages_for(false).len(), 7);
         // the widget's and NAM's old pages open the pages they're on now
         assert_eq!(resolve("notewidget"), Some("display"));
         assert_eq!(resolve("widget"), Some("display"));
         assert_eq!(resolve("nam"), Some("tone"));
         assert_eq!(resolve("captures"), Some("tone"));
         assert_eq!(resolve("tone3000"), Some("tone"));
-        assert_eq!(pages_for(true).len(), 6);
+        assert_eq!(pages_for(true).len(), 7);
         assert!(PAGES.iter().all(|p| !p.2.is_empty()));
         assert_eq!(resolve(SOUND), Some("sound"));
     }
