@@ -49,7 +49,7 @@ fn exe_dir() -> PathBuf {
         .unwrap_or_default()
 }
 
-/// tab2gp.py: $QRS_TAB2GP, beside this program, or in the source tree (a build run from target/).
+/// tab2gp.py: $QRS_TAB2GP, beside this program (in Resources on a Mac), or in the source tree (a build run from target/).
 pub fn find_tool() -> Option<PathBuf> {
     let exe = exe_dir();
     let mut at: Vec<PathBuf> = std::env::var_os("QRS_TAB2GP")
@@ -57,6 +57,10 @@ pub fn find_tool() -> Option<PathBuf> {
         .into_iter()
         .collect();
     at.push(exe.join("tab2gp/tab2gp.py"));
+    // (in quickRS.app the programs are in Contents/MacOS, and codesign wants everything else out of there)
+    if cfg!(target_os = "macos") {
+        at.push(exe.join("../Resources/tab2gp/tab2gp.py"));
+    }
     at.extend(
         exe.ancestors()
             .skip(1)

@@ -15,7 +15,7 @@ name: builds
 
 on:
   push:
-    branches: [main, android, tab-to-song, claude/project-thread-8s0i9d]
+    branches: [main, android, tab-to-song]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -121,7 +121,7 @@ jobs:
           sum=$(sed -n 's/^const ASIO_SDK_SHA256: &str = "\(.*\)";/\1/p' "$GITHUB_WORKSPACE/vendor/asio-sys/build.rs")
           curl -fsSL -o asio.zip https://download.steinberg.net/sdk_downloads/ASIO-SDK_2.3.4_2025-10-15.zip
           echo "$sum  asio.zip" | sha256sum -c -
-          unzip -q asio.zip -d asio
+          7z x -y -oasio asio.zip > /dev/null
           dir=$(dirname "$(dirname "$(find asio -path '*/common/asio.h' | head -1)")")
           [ -f "$dir/common/asio.h" ] || { find asio -maxdepth 3; exit 1; }
           echo "CPAL_ASIO_DIR=$(cygpath -m "$PWD/$dir")" >> "$GITHUB_ENV"
