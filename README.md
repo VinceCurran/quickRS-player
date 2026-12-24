@@ -224,7 +224,7 @@ both, though not while a song or the Amp Room is open. More devices are added th
   UDP; Windows asks the first time). Guest networks often keep devices apart.
   *Not listed? Enter its address* tries it directly.
 
-**Share a song:** where you choose a part, *Share this song* opens Android's share
+**Share a song:** *Pick a part*, then *Share this song*, opens Android's share
 sheet (Android 10 or later; a copy also stays in Download/quickRS), or shows the song's file in its folder on a computer.
 
 **A guitar through a USB audio interface** (Linux and Android)

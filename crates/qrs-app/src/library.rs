@@ -3814,7 +3814,10 @@ impl LibView {
             Some("play") => self.choose(st, self.picker_sel),
             Some("fav") => self.toggle_favorite(st, Some(g)),
             Some("addto") => self.menu = Some(g),
-            Some("share") => st.share_song(g),
+            Some("share") => {
+                st.share_song(g);
+                self.picker = None; // (what it says shows on the list)
+            }
             Some(_) => self.picker = None,
             None => {
                 if let Some(i) = chose {
