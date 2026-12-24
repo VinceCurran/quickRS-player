@@ -15,6 +15,7 @@ fn main() {
         .unwrap_or_default();
     println!("cargo:rustc-env=QUICKRS_PROFILE={profile}");
     println!("cargo:rerun-if-env-changed=QUICKRS_UPDATE_PUBKEY");
+    println!("cargo:rerun-if-env-changed=QUICKRS_FORK");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
