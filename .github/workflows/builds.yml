@@ -243,7 +243,7 @@ jobs:
     # GitHub is often out of Macs, so the rest is published without the Mac app; "Re-run failed jobs" on the run's page
     # adds it later
     if: >-
-      !cancelled() && github.ref_type == 'tag' && needs.linux.result == 'success' &&
+      always() && github.ref_type == 'tag' && needs.linux.result == 'success' &&
       needs.windows.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
