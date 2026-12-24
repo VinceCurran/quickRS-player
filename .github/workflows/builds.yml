@@ -1,9 +1,13 @@
-# The downloads of this fork (VinceCurran/quickRS-player): Linux, Windows, Mac and Android, built by GitHub.
+# The downloads of this fork (VinceCurran/quickRS-player): Linux, Windows and Android, and Mac on request, built by
+# GitHub.
 #
-#   a push to main, android or tab-to-song, a pull request, or "Run workflow": everything is built and kept for 14 days
-#     on the run's page (Actions > builds > the run > Artifacts; downloading those needs a GitHub sign-in)
+#   a push to android or tab-to-song, a pull request, or "Run workflow": everything but the Mac app is built and kept
+#     for 14 days on the run's page (Actions > builds > the run > Artifacts; downloading those needs a GitHub sign-in)
 #   a tag such as v0.6.0-fork.1 (pushed, or made by publishing a release on the Releases page): the same files are
 #     attached to that tag's release, for anyone to download. A tag with a "-" makes a pre-release.
+#   the Mac app only when asked for: "Run workflow" with "Mac app too" ticked. Choosing a tag there adds the Mac app to
+#     that tag's release. (GitHub shows "Run workflow" once this file is on the default branch, main. main itself isn't
+#     built on a push: it follows the original and has no Android app.)
 #
 # Android updates install over an older version only when both have the same signature. The key is in two repository
 # secrets, ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD. Without them the app is signed with a throwaway key,
@@ -15,10 +19,15 @@ name: builds
 
 on:
   push:
-    branches: [main, android, tab-to-song]
+    branches: [android, tab-to-song]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "Mac app too"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -145,6 +154,7 @@ jobs:
 
   mac:
     needs: name
+    if: github.event_name == 'workflow_dispatch' && inputs.mac
     # (macos-15, arm and Intel, got no machine from GitHub four times on 2026-12-24)
     runs-on: macos-26
     timeout-minutes: 90
@@ -240,8 +250,7 @@ jobs:
   # the only job that can write, and it runs none of the repository's code
   release:
     needs: [name, linux, windows, mac, android]
-    # GitHub is often out of Macs, so the rest is published without the Mac app; "Re-run failed jobs" on the run's page
-    # adds it later
+    # (always(): the Mac app is usually skipped, and GitHub is often out of Macs; neither holds back the rest)
     if: >-
       always() && github.ref_type == 'tag' && needs.linux.result == 'success' &&
       needs.windows.result == 'success' && needs.android.result == 'success'
@@ -262,7 +271,6 @@ jobs:
         run: |
           cd files
           rm -f ./*-testkey.apk
-          ls ./*-macos-* > /dev/null 2>&1 || echo "::warning::No Mac app this time: use Re-run failed jobs to add it."
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
           pre=(); case "$TAG" in *-*) pre=(--prerelease) ;; esac
