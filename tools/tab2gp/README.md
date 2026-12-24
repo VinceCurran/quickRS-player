@@ -3,8 +3,8 @@ tab2gp
 
 Turns a printed guitar or bass tab (a PDF, PNG or JPG, such as an Ultimate
 Guitar official tab printed to PDF) into a Guitar Pro `.gp` file and a quickRS
-`.feedpak` song, with chord shapes over the tab. *quickRS Converter > Guitar
-tabs* runs it; it also works on its own:
+`.feedpak` song, with chord shapes over the tab. quickRS runs it from
+*Settings > Library > Make songs from guitar tabs*; it also works on its own:
 
 ```
 python3 tab2gp.py "my tab.pdf"
