@@ -1,13 +1,14 @@
-# The downloads of this fork (VinceCurran/quickRS-player): Linux, Windows and Android, and Mac on request, built by
-# GitHub.
+# The downloads of this fork (VinceCurran/quickRS-player): Linux and Android, and Windows and Mac on request, built
+# by GitHub.
 #
-#   a push to android or tab-to-song, a pull request, or "Run workflow": everything but the Mac app is built and kept
+#   a push to android or tab-to-song, a pull request, or "Run workflow": the Linux and Android apps are built and kept
 #     for 14 days on the run's page (Actions > builds > the run > Artifacts; downloading those needs a GitHub sign-in)
 #   a tag such as v0.6.0-fork.1 (pushed, or made by publishing a release on the Releases page): the same files are
 #     attached to that tag's release, for anyone to download. A tag with a "-" makes a pre-release.
-#   the Mac app only when asked for: "Run workflow" with "Mac app too" ticked. Choosing a tag there adds the Mac app to
-#     that tag's release. (GitHub shows "Run workflow" once this file is on the default branch, main. main itself isn't
-#     built on a push: it follows the original and has no Android app.)
+#   the Windows and Mac apps only when asked for: "Run workflow" with "Windows app too" or "Mac app too" ticked. Choosing
+#     a tag there adds them to that tag's release (and builds its other files again). GitHub shows "Run workflow" once
+#     this file is on the default branch, main. main itself isn't built on a push: it follows the original and has no
+#     Android app.
 #
 # Android updates install over an older version only when both have the same signature. The key is in two repository
 # secrets, ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD. Without them the app is signed with a throwaway key,
@@ -22,8 +23,13 @@ on:
     branches: [android, tab-to-song]
     tags: ["v*"]
   pull_request:
+    branches: [android, tab-to-song]
   workflow_dispatch:
     inputs:
+      windows:
+        description: "Windows app too"
+        type: boolean
+        default: false
       mac:
         description: "Mac app too"
         type: boolean
@@ -107,6 +113,7 @@ jobs:
 
   windows:
     needs: name
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -250,10 +257,10 @@ jobs:
   # the only job that can write, and it runs none of the repository's code
   release:
     needs: [name, linux, windows, mac, android]
-    # (always(): the Mac app is usually skipped, and GitHub is often out of Macs; neither holds back the rest)
+    # (always(): the Windows and Mac apps are usually skipped, and neither holds back the rest)
     if: >-
       always() && github.ref_type == 'tag' && needs.linux.result == 'success' &&
-      needs.windows.result == 'success' && needs.android.result == 'success'
+      needs.android.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -271,7 +278,10 @@ jobs:
         run: |
           cd files
           rm -f ./*-testkey.apk
-          sha256sum -- * > SHA256SUMS.txt
+          sha256sum -- * > ../new-sums.txt
+          # the lines of files already on the release that this run didn't build (Windows, Mac) are kept
+          gh release download "$TAG" --pattern SHA256SUMS.txt --output ../old-sums.txt 2> /dev/null || : > ../old-sums.txt
+          awk 'NR == FNR { new[$2] = 1; print; next } !($2 in new)' ../new-sums.txt ../old-sums.txt > SHA256SUMS.txt
           cat SHA256SUMS.txt
           pre=(); case "$TAG" in *-*) pre=(--prerelease) ;; esac
           gh release view "$TAG" > /dev/null 2>&1 ||
