@@ -3,7 +3,7 @@ quickRS
 
 [**⬇ Download**](https://github.com/arpan2711/quickRS-player/releases/latest) for [Windows](docs/INSTALL.md#windows), [Mac](docs/INSTALL.md#macos) and [Linux](docs/INSTALL.md#linux) · [Help](docs/TROUBLESHOOTING.md) · [Report a bug](https://github.com/arpan2711/quickRS-player/issues) · [**☕ Support it**](https://ko-fi.com/arpanmitra)
 
-[**⬇ Download for Linux**](https://github.com/VinceCurran/quickRS-player/releases/download/v0.3.0-fork.3/quickRS-0.3.0-fork.3-linux-x64.tar.gz) · [**⬇ Download for Android**](https://github.com/VinceCurran/quickRS-player/releases/download/v0.3.0-fork.3/quickRS-0.3.0-fork.3-android-arm64.apk) (unofficial 0.3.0 builds from this fork, without the changes in 0.6.0; [details](#linux-and-android-this-fork))
+This fork, with extra practice pages and songs from guitar tabs: [**⬇ Linux**](https://github.com/VinceCurran/quickRS-player/releases/download/v0.6.0-fork.1/quickRS-0.6.0-fork.1-linux-x86_64.AppImage) · [**⬇ Windows**](https://github.com/VinceCurran/quickRS-player/releases/download/v0.6.0-fork.1/quickRS-0.6.0-fork.1-windows-x64.zip) · [**⬇ Android**](https://github.com/VinceCurran/quickRS-player/releases/download/v0.6.0-fork.1/quickRS-0.6.0-fork.1-android-arm64.apk) (unofficial builds; [details](#linux-windows-and-android-this-fork))
 
 quickRS is a free practice player for the RS 2014 songs you already own. You
 play along with your real guitar or bass, and it shows the song as scrolling
@@ -158,18 +158,21 @@ AI model, no upload, and the same take always gets the same answer. See
 More, with pictures: [Playing](docs/PLAYING.md) and [Audio setup](docs/AUDIO-SETUP.md).
 
 
-### Linux and Android (this fork)
+### Linux, Windows and Android (this fork)
 
 Upstream quickRS ships for Windows, macOS and Linux. This fork adds an Android
-build, three practice pages and a Linux build of its own. All of it is on the
-[`android` branch](https://github.com/VinceCurran/quickRS-player/tree/android),
+build, three practice pages, songs from printed guitar tabs, and Linux and
+Windows builds of its own. All of it is on the
+[`tab-to-song` branch](https://github.com/VinceCurran/quickRS-player/tree/tab-to-song),
 which has upstream's 0.6.0 merged in. `main` follows upstream and doesn't
-contain this code. The builds to download are older, made from 0.3.0. Download a build from the
-[0.3.0-fork.3 pre-release](https://github.com/VinceCurran/quickRS-player/releases/tag/v0.3.0-fork.3), or build it yourself as
-described below. These builds don't come from upstream, so please don't report
+contain this code. Download a build from the
+[0.6.0-fork.1 pre-release](https://github.com/VinceCurran/quickRS-player/releases/tag/v0.6.0-fork.1), or build it yourself as
+described below. GitHub makes the builds ([builds.yml](.github/workflows/builds.yml)).
+They don't update themselves: the updates are upstream's, and would replace
+this version. New ones appear on the [Releases page](https://github.com/VinceCurran/quickRS-player/releases/). These builds don't come from upstream, so please don't report
 their bugs there.
 
-**New practice pages** (in the sidebar, on both Linux and Android)
+**New practice pages** (in the sidebar)
 
 * **Scales:** a scale's boxes on the neck, in any key and tuning. quickRS listens
   and marks the notes you play, in *Free* or *Up & down* mode.
@@ -184,7 +187,7 @@ their bugs there.
   hear whether a strum went up or down, so the arrows are only a guide, and only
   the chords of down strums are checked.
 
-**Songs from printed guitar tabs** (Linux)
+**Songs from printed guitar tabs** (not on Android; only tried on Linux)
 
 *Settings > Library > Make songs from guitar tabs* turns a tab saved as a PDF, such as an
 Ultimate Guitar official tab, into a Guitar Pro file and a song for quickRS.
@@ -220,12 +223,13 @@ listed once by its own name and shared with other programs. It falls back to
 plain ALSA when neither is running. The file dialogs are GNOME's or KDE's,
 through the desktop portal.
 
-The [Linux download](https://github.com/VinceCurran/quickRS-player/releases/download/v0.3.0-fork.3/quickRS-0.3.0-fork.3-linux-x64.tar.gz) needs glibc 2.43 or newer, which rules out most
-distributions for now. To build it yourself, you need Rust, the ALSA headers and libclang. On Fedora those come from
+The [Linux download](https://github.com/VinceCurran/quickRS-player/releases/download/v0.6.0-fork.1/quickRS-0.6.0-fork.1-linux-x86_64.AppImage) needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12,
+Fedora 36 and later. Make it executable and run it; [Installing](docs/INSTALL.md#linux) has more, and
+there is a `.tar.gz` on the [release page](https://github.com/VinceCurran/quickRS-player/releases/tag/v0.6.0-fork.1). To build it yourself, you need Rust, the ALSA headers and libclang. On Fedora those come from
 `alsa-lib-devel`, `clang-libs` and `clang-resource-filesystem`. Then:
 
 ```
-git clone -b android https://github.com/VinceCurran/quickRS-player.git
+git clone -b tab-to-song https://github.com/VinceCurran/quickRS-player.git
 cd quickRS-player
 cargo build --profile fast
 ```
@@ -246,7 +250,7 @@ Pro with Android 16. What's different from the desktop version:
 * The update notice is hidden, because the desktop updates can't update an APK.
   Don't use *Settings > Updates* here either.
 
-The [Android download](https://github.com/VinceCurran/quickRS-player/releases/download/v0.3.0-fork.3/quickRS-0.3.0-fork.3-android-arm64.apk) installs with `adb install` or from a file on the
+The [Android download](https://github.com/VinceCurran/quickRS-player/releases/download/v0.6.0-fork.1/quickRS-0.6.0-fork.1-android-arm64.apk) installs with `adb install` or from a file on the
 tablet. To build it yourself, install Rust, `cargo-apk`, and the Android SDK platform tools,
 platform 35 and NDK 29:
 
@@ -304,7 +308,9 @@ adb push "My Song.psarc" /sdcard/Android/data/io.github.quickrs.player/files/son
   the tablet sleeps (restarting the app fixes it). Speaker sound and room noise
   register as extra strums, and Backing through the speakers causes a lot of them,
   so use headphones or turn Backing and Click off.
-* The Linux build starts on Fedora 44. The new pages compile and pass their unit
+* The 0.6.0-fork.1 downloads were made by GitHub and pass quickRS's own tests on Linux.
+  Reports of how they run on real computers and tablets are welcome.
+* A Linux build made on Fedora 44 starts there. The new pages compile and pass their unit
   tests on Linux, but haven't been used there on desktop.
 
 
