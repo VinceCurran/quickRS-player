@@ -1,0 +1,2 @@
+1 4/4 3:5=1/2 <3 hopo:ho> | 3:7=1/2 <3 from:ho> | 3:5=1/2 <3 hopo:ho> | 3:8=1/2 <3 from:ho> | 3:8=1/2 <3 hopo:ho> | 3:10=1/2 <3 from:ho> | 3:12=1/2 <3 hopo:po> | 3:10=1/2 <3 from:po>
+2 4/4 rest

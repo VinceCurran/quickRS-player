@@ -33,8 +33,6 @@
 
 mod audio;
 mod convert;
-#[cfg(not(target_os = "android"))]
-mod tabs;
 pub mod fastout;
 mod guide;
 mod library;
@@ -45,6 +43,7 @@ mod pages;
 mod play_along;
 pub mod reset;
 mod setup;
+mod tabs;
 mod timing;
 mod timing_tool;
 mod tone;
@@ -704,7 +703,6 @@ impl SettingsView {
                 });
             }
             "convert" => self.convert_act(st, arg),
-            #[cfg(not(target_os = "android"))]
             "tabs" => self.tabs_act(st, arg),
             "savekeys" => self.save_keys(st),
             "recdir_change" | "recdir_open" | "recdir_reset" => self.rec_folder(st, verb, arg),

@@ -110,8 +110,7 @@ impl SettingsView {
         };
         // the converter, folded (P54.31: psarc songs to feedpaks; open while it runs)
         let bottom = self.draw_convert_fold(ui, st, body.min.x, bottom + px(24.0), body);
-        // songs from printed guitar tabs, folded (not on Android: the reader is a Python program)
-        #[cfg(not(target_os = "android"))]
+        // songs from printed guitar tabs, folded
         let bottom = self.draw_tabs_fold(ui, st, body.min.x, bottom + px(24.0), body);
         // the recordings folders, folded (P54.5: set once, if ever)
         let y = bottom + px(24.0);

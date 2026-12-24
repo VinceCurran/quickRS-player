@@ -1,0 +1,2 @@
+1 4/4 6:5=1/2 <6 hopo:ho> | 6:7=1/2 <6 from:ho> | 6:5=1/2 <6 hopo:ho> | 6:8=1/2 <6 from:ho> | 6:8=1/2 <6 hopo:ho> | 6:10=1/2 <6 from:ho> | 6:12=1/2 <6 hopo:po> | 6:10=1/2 <6 from:po>
+2 4/4 rest

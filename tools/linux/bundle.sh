@@ -50,9 +50,6 @@ for b in "${bins[@]}"; do
     install -m 755 "target/dist/$b" "$app/usr/bin/$b"
     strip "$app/usr/bin/$b" 2>/dev/null || true
 done
-# the guitar tab reader (Settings > Library > Make songs from guitar tabs), beside quickrs; it needs the user's Python
-cp -r tools/tab2gp "$app/usr/bin/tab2gp"
-rm -rf "$app/usr/bin/tab2gp/"{.gitignore,test_marks.py,__pycache__}
 cat > "$app/quickrs.desktop" <<EOF
 [Desktop Entry]
 Type=Application

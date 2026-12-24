@@ -13,6 +13,11 @@ use std::time::{Duration, Instant};
 pub const NO_PICKER: &str = "No file picker on this desktop: drop the folder onto quickRS's window instead (or install \
      xdg-desktop-portal-gtk, or -kde on KDE)";
 
+/// The same for a file.
+#[cfg(not(target_os = "android"))]
+pub const NO_PICKER_FILE: &str = "No file picker on this desktop: drop the file onto quickRS's window instead (or \
+     install xdg-desktop-portal-gtk, or -kde on KDE)";
+
 static UNAVAILABLE: AtomicBool = AtomicBool::new(false);
 
 /// Whether the last pick found no dialog to show (Linux without an xdg portal).

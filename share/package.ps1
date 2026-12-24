@@ -32,12 +32,6 @@ try {
     New-Item -ItemType Directory -Force (Join-Path $out 'licences') | Out-Null
     Copy-Item (Join-Path $bin 'quickrs.exe'), (Join-Path $bin 'quickrs-cli.exe') $out
     Copy-Item (Join-Path $here 'keys.example.json'), (Join-Path $here 'make_shortcut.ps1') $out
-    # the guitar tab reader (Settings > Library > Make songs from guitar tabs), beside quickrs; it needs the user's Python
-    Copy-Item -Recurse tools\tab2gp (Join-Path $out 'tab2gp')
-    foreach ($dev in '.gitignore', 'test_marks.py', '__pycache__') {
-        $f = Join-Path $out "tab2gp\$dev"
-        if (Test-Path $f) { Remove-Item -Recurse -Force $f }
-    }
     # README.txt is made here from README.template.txt, its one source (quickRS-rust D331): the version filled in, so
     # it can't name an old one; words from older versions' menus refuse to zip.
     $readme = (Get-Content -Raw -Encoding UTF8 (Join-Path $here 'README.template.txt'))

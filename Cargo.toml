@@ -16,6 +16,7 @@ qrs-analysis = { path = "crates/qrs-analysis" }
 qrs-audio = { path = "crates/qrs-audio" }
 qrs-library = { path = "crates/qrs-library" }
 qrs-ui = { path = "crates/qrs-ui" }
+qrs-tabs = { path = "crates/qrs-tabs" }
 anyhow = "1.0.104"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
@@ -81,6 +82,9 @@ opt-level = 2
 # the DSP and analysis crates optimised in dev and test builds too: their tests run the board, the detectors and the
 # take analysis over seconds of audio, minutes at opt-level 0 (P54.3, D205). Debug assertions stay on.
 [profile.dev.package.qrs-audio]
+opt-level = 2
+
+[profile.dev.package.qrs-tabs]
 opt-level = 2
 
 [profile.dev.package.qrs-analysis]

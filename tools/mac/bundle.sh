@@ -96,11 +96,6 @@ cp assets/fonts/Bravura-OFL.txt "$lic/Bravura-OFL.txt"
 cp assets/fonts/pedal-fonts-OFL.txt "$lic/pedal-fonts-OFL.txt"
 cp assets/wem/LICENSE-ww2ogg.txt "$lic/ww2ogg.txt"
 
-# the guitar tab reader (Settings > Library > Make songs from guitar tabs): in Resources, because codesign takes
-# everything in MacOS for a program; it needs the user's Python
-cp -R tools/tab2gp "$app/Contents/Resources/tab2gp"
-rm -rf "$app/Contents/Resources/tab2gp/"{.gitignore,test_marks.py,__pycache__}
-
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
