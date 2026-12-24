@@ -112,6 +112,19 @@ jobs:
             if [ -f "$d/libclang.dll" ]; then echo "LIBCLANG_PATH=$d" >> "$GITHUB_ENV"; exit 0; fi
           done
           echo "no libclang.dll on the runner" >&2; exit 1
+      # asio-sys downloads whatever SDK Steinberg serves now and refuses any but the one it was checked with
+      # (vendor/asio-sys/build.rs), so a new SDK would stop the build: this is that same one, by its own address
+      - name: ASIO SDK 2.3.4
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          sum=$(sed -n 's/^const ASIO_SDK_SHA256: &str = "\(.*\)";/\1/p' "$GITHUB_WORKSPACE/vendor/asio-sys/build.rs")
+          curl -fsSL -o asio.zip https://download.steinberg.net/sdk_downloads/ASIO-SDK_2.3.4_2025-10-15.zip
+          echo "$sum  asio.zip" | sha256sum -c -
+          unzip -q asio.zip -d asio
+          dir=$(dirname "$(dirname "$(find asio -path '*/common/asio.h' | head -1)")")
+          [ -f "$dir/common/asio.h" ] || { find asio -maxdepth 3; exit 1; }
+          echo "CPAL_ASIO_DIR=$(cygpath -m "$PWD/$dir")" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           workspaces: ". -> target/share"
