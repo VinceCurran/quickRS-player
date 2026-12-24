@@ -1208,6 +1208,13 @@ pub fn toggle_fullscreen(ctx: &egui::Context) {
 }
 
 impl eframe::App for QuickRs {
+    /// Before each frame, and by itself while the window is hidden: sync carries on behind other windows.
+    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let busy =
+            self.player.is_some() || self.loading.is_some() || self.room.is_some() || self.setup.is_some();
+        self.state.sync_step(busy);
+    }
+
     /// Screenshot mode: the real mouse and keyboard don't reach the app (a shot shows only what it stages, like the
     /// Python tool's off-screen window); the shots of something under the pointer get a pointer there.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
@@ -1647,6 +1654,7 @@ impl eframe::App for QuickRs {
     }
 
     fn on_exit(&mut self) {
+        self.state.sync.stop();
         let _ = crate::recording::stop(&mut self.state); // (a recording running: saved)
         if let Some(p) = &mut self.player {
             p.log_practice(None); // (the time played, into practice.jsonl)

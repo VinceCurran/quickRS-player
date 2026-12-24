@@ -30,6 +30,7 @@ qrs-formats.workspace = true
 qrs-analysis.workspace = true
 qrs-audio.workspace = true
 qrs-library.workspace = true
+qrs-sync.workspace = true
 qrs-ui.workspace = true
 anyhow.workspace = true
 eframe.workspace = true

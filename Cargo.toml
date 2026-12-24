@@ -16,6 +16,7 @@ qrs-analysis = { path = "crates/qrs-analysis" }
 qrs-audio = { path = "crates/qrs-audio" }
 qrs-library = { path = "crates/qrs-library" }
 qrs-ui = { path = "crates/qrs-ui" }
+qrs-sync = { path = "crates/qrs-sync" }
 anyhow = "1.0.104"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }

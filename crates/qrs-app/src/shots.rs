@@ -858,6 +858,23 @@ impl Shots {
                 });
             }
         }
+        // Settings › Sync: its devices, a code shown, a code entered; off
+        for (k, what) in [
+            ("94", "sync"),
+            ("94b", "sync_devices"),
+            ("94c", "sync_code"),
+            ("94d", "sync_enter"),
+        ] {
+            for th in [mid, ThemeName::Daylight] {
+                let tail = if th == mid { "" } else { "-daylight" };
+                plan.push(Shot {
+                    name: format!("{k}_settings_{what}{tail}"),
+                    theme: th,
+                    page: Page::Settings(what),
+                    pointer: None,
+                });
+            }
+        }
         // the first-time setup (P23.14; three steps and the extras since P54.8): every page, and the guitar setup's
         // steps inside it, in every theme
         for th in [mid, ThemeName::Daylight, ThemeName::Graphite] {

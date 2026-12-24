@@ -314,6 +314,11 @@ pub fn same_dir(a: &Path, b: &Path) -> bool {
     norm(a) == norm(b)
 }
 
+/// Whether `d` is the game's own songs folder, wherever the game is installed.
+pub fn is_rs_dlc(d: &Path) -> bool {
+    looks_like_rs_dlc(d) || rs_dlc_dirs().iter().any(|r| same_dir(r, d))
+}
+
 /// A folder called dlc with RS2014 next to it.
 fn looks_like_rs_dlc(d: &Path) -> bool {
     d.file_name()

@@ -91,6 +91,10 @@ impl QuickRs {
             .map(|d| crate::convert::default_to(d))
             .unwrap_or_default();
         self.state.convert.stage(conv, &to);
+        self.state.sync.stage(match page {
+            shots::Page::Settings(s) => s.strip_prefix("sync_"),
+            _ => None,
+        });
         self.screen = if page == shots::Page::Gallery {
             Screen::Gallery
         } else {

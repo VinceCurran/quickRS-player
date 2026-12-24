@@ -200,6 +200,33 @@ can and can't read.
 moves to a new shape, for any song with chords. A song's *Controls >
 View > Chord shapes over the tab* turns them off.
 
+**The same songs, scores and settings on all your devices**
+
+*Settings > Sync* keeps quickRS the same on your Linux, Windows and Android
+devices, straight over your home Wi-Fi: no account, and nothing kept online.
+
+1. Turn on *Sync with my other devices* on two of them.
+2. Choose *Show a code* on one and *Enter a code* on the other.
+
+After that they sync by themselves about every minute while quickRS is open on
+both, though not while a song or the Amp Room is open. More devices are added the same way.
+
+* *Songs*, *Scores and practice* and *Settings* each have a switch on each device.
+  Something is synced when both devices have it on.
+* Scores are joined: the best run on either device counts, and plays add up.
+* A song deleted on one device stays on the others, and doesn't come back unless
+  you ask for it. When both have a different version of a song, the newer one is
+  kept, and the older one goes in `sync/replaced` in quickRS's data folder.
+* Your keys and the game's own songs folder are never synced. Nor are sound devices,
+  volumes, delays, folders, amp room tones or recordings.
+* The devices prove they know the code without sending it, and everything after is encrypted.
+* If a device isn't found, let quickRS through its firewall (port 47653, TCP and
+  UDP; Windows asks the first time). Guest networks often keep devices apart.
+  *Not listed? Enter its address* tries it directly.
+
+**Share a song:** *Pick a part*, then *Share this song*, opens Android's share
+sheet (Android 10 or later; a copy also stays in Download/quickRS), or shows the song's file in its folder on a computer.
+
 **A guitar through a USB audio interface** (Linux and Android)
 
 Plug the guitar into a USB audio interface or amp modeller (any class-compliant
@@ -308,6 +335,9 @@ adb push "My Song.psarc" /sdcard/Android/data/io.github.quickrs.player/files/son
   the tablet sleeps (restarting the app fixes it). Speaker sound and room noise
   register as extra strums, and Backing through the speakers causes a lot of them,
   so use headphones or turn Backing and Click off.
+* Sync has been tested between two copies of the Linux version on a network made
+  inside one computer. It hasn't been tried between real devices yet, nor on Windows or Android. Sharing a song
+  hasn't been tried on Android either.
 * The 0.6.0-fork.1 downloads were made by GitHub and pass quickRS's own tests on Linux.
   Reports of how they run on real computers and tablets are welcome.
 * A Linux build made on Fedora 44 starts there. The new pages compile and pass their unit
