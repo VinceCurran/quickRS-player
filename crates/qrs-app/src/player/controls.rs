@@ -302,6 +302,7 @@ impl PlayerView {
                         Cols::N(2),
                         vec![
                             Btn::onoff("Notation", self.nota.show, "N", "nota:show"),
+                            Btn::onoff("Chord shapes", self.nota.shapes, "", "nota:shapes"),
                             Btn::onoff("Snap to beats", self.nota.snap, "", "nota:snap"),
                             Btn::onoff("Rests", self.nota.rests, "", "nota:rests"),
                             Btn::onoff("Beams & ties", self.nota.beams, "", "nota:beams"),

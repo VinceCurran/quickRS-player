@@ -28,7 +28,8 @@ const KNOB_STYLES: [(&str, &str); 4] = [
     ("chrome", "Chrome"),
     ("vintage", "Vintage"),
 ];
-const NOTATIONS: [(&str, &str); 5] = [
+const NOTATIONS: [(&str, &str); 6] = [
+    ("shapes", "Chord shapes over the tab"),
     ("show", "Notation under the tab"),
     ("snap", "Snap to beats"),
     ("rests", "Rests"),

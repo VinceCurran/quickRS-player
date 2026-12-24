@@ -1,0 +1,5 @@
+__pycache__/
+# never commit tabs or the songs made from them
+*.pdf
+*.gp
+*.feedpak

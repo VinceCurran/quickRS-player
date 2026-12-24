@@ -2079,8 +2079,18 @@ impl PlayerView {
 /// A chord diagram in a small sunken box: strings run top to bottom (low string on the left), frets across, finger
 /// numbers in the dots, x / o above muted / open strings, and a bar for barre fingers.
 pub fn draw_chord_box(p: &egui::Painter, rect: Rect, sh: &HandShape, n_strings: usize) {
+    chord_box(p, rect, sh, n_strings, false);
+}
+
+/// The same in a narrower box with the finger numbers in a line under the strings, for boxes too small to have them
+/// in the dots (over the tab).
+pub fn draw_small_chord_box(p: &egui::Painter, rect: Rect, sh: &HandShape, n_strings: usize) {
+    chord_box(p, rect, sh, n_strings, true);
+}
+
+fn chord_box(p: &egui::Painter, rect: Rect, sh: &HandShape, n_strings: usize, small: bool) {
     let th = t();
-    paint::inset(p, rect, Some(12.0), 3.0, Fill::Base);
+    paint::inset(p, rect, Some(if small { 8.0 } else { 12.0 }), 3.0, Fill::Base);
     let n = n_strings.max(2);
     let frets: Vec<i32> = (0..n).map(|i| sh.frets.get(i).copied().unwrap_or(-1)).collect();
     let fingers: Vec<i32> = (0..n).map(|i| sh.fingers.get(i).copied().unwrap_or(-1)).collect();
@@ -2094,7 +2104,8 @@ pub fn draw_chord_box(p: &egui::Painter, rect: Rect, sh: &HandShape, n_strings: 
     let rows = (hi - base + 1).max(4);
     let top = rect.min.y + px(18.0);
     let left = rect.min.x + px(16.0);
-    let (gw, gh) = (rect.width() - px(28.0), rect.max.y - px(10.0) - top);
+    let (right, under) = if small { (24.0, 16.0) } else { (28.0, 10.0) };
+    let (gw, gh) = (rect.width() - px(right), rect.max.y - px(under) - top);
     let (dx, dy) = (gw / (n - 1) as f32, gh / rows as f32);
     let lw = line_px(1.0, 1.0);
     for i in 0..n {
@@ -2181,7 +2192,18 @@ pub fn draw_chord_box(p: &egui::Painter, rect: Rect, sh: &HandShape, n_strings: 
         if *f > 0 {
             let (x, y) = (left + i as f32 * dx, top + ((*f - base) as f32 + 0.5) * dy);
             paint::dot(p, pos2(x, y), r, th.accent);
-            if fingers[i] > 0 && r >= 5.0 {
+            if small && fingers[i] > 0 {
+                txt(
+                    p,
+                    &fingers[i].to_string(),
+                    pos2(x, top + gh + px(9.0)),
+                    9.0,
+                    th.text_2,
+                    800,
+                    Align2::CENTER_CENTER,
+                    None,
+                );
+            } else if fingers[i] > 0 && r >= 5.0 {
                 txt(
                     p,
                     &fingers[i].to_string(),

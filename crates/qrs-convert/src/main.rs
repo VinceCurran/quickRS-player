@@ -1,8 +1,11 @@
 //! quickRS Converter: a window for `quickrs-cli convert-folder`. Pick the folder with your Rocksmith .psarc songs
 //! and where the feedpaks go, press Convert; every song becomes a .feedpak (qrs_library::feedpak_export::folder).
+//! Its second page makes songs from printed guitar tabs (tabs.rs).
 //! Drawn with quickRS's own look (qrs-ui: the Midnight theme, its cards, keys and type).
 
 #![windows_subsystem = "windows"]
+
+mod tabs;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,7 +28,7 @@ const KEYS_WHERE: &str = "in this program's folder (see Keys in README.txt)";
 #[cfg(not(windows))]
 const KEYS_WHERE: &str = "in quickRS's data folder (Open the folder shows it)";
 const W: f32 = 760.0;
-const H: f32 = 700.0;
+const H: f32 = 750.0;
 const PAD: f32 = 28.0;
 
 /// What the conversion thread reports.
@@ -51,6 +54,9 @@ struct App {
     running: bool,
     stop: Arc<AtomicBool>,
     progress: Arc<Mutex<Progress>>,
+    /// The Guitar tabs page, and whether it's the one shown.
+    tabs: tabs::Tabs,
+    on_tabs: bool,
     /// QRS_CONVERT_SHOT=<file.png>: save the window there after a few frames, then close (for the readme).
     shot: Option<(PathBuf, u32)>,
 }
@@ -144,8 +150,17 @@ impl App {
         text::install(&cc.egui_ctx);
         // quickrs-convert.exe [songs folder] [feedpak folder] (a folder dropped on the exe's icon comes in this way)
         let mut args = std::env::args().skip(1);
-        let from = args
-            .next()
+        let first = args.next();
+        // (a tab dropped on the icon opens the tabs page)
+        let mut tabs = tabs::Tabs::new();
+        let on_tabs = first
+            .as_ref()
+            .is_some_and(|f| f == "--tabs" || tabs.add(&[PathBuf::from(f)]));
+        if on_tabs {
+            tabs.add(&args.by_ref().map(PathBuf::from).collect::<Vec<_>>());
+        }
+        let from = first
+            .filter(|_| !on_tabs)
             .unwrap_or_else(|| steam_dlc().map(|d| d.display().to_string()).unwrap_or_default());
         let to = args.next();
         let (keys, keys_problem, keys_dir) = load_keys();
@@ -156,6 +171,8 @@ impl App {
             to_chosen: to.is_some(),
             to: to.unwrap_or_else(|| default_to(&from)),
             from,
+            tabs,
+            on_tabs,
             running: false,
             stop: Arc::new(AtomicBool::new(false)),
             progress: Arc::new(Mutex::new(Progress::default())),
@@ -200,6 +217,33 @@ impl App {
             progress.lock().unwrap_or_else(|e| e.into_inner()).result = Some(r);
             ctx.request_repaint();
         });
+    }
+
+    /// QRS_CONVERT_SHOT: count the frames, take the picture, save it and close.
+    fn shoot(&mut self, ctx: &egui::Context, finished: bool) {
+        if let Some((file, n)) = &mut self.shot {
+            if *n != 5 || finished {
+                *n += 1;
+            }
+            if *n == 6 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            }
+            let got = ctx.input(|i| {
+                i.raw.events.iter().find_map(|e| match e {
+                    egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                    _ => None,
+                })
+            });
+            if let Some(img) = got {
+                let [w, h] = img.size;
+                let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+                if let Some(buf) = image::RgbaImage::from_raw(w as u32, h as u32, rgba) {
+                    let _ = buf.save(&*file);
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -249,6 +293,38 @@ impl eframe::App for App {
         p.rect_filled(full, 0.0, th.base);
         let (x0, w) = (full.min.x + PAD, full.width() - 2.0 * PAD);
         let mut y = full.min.y + PAD;
+
+        // the two pages
+        let pages = Rect::from_min_size(pos2(x0, y), vec2(340.0, 38.0));
+        let seg = widgets::Segmented::new(&["Rocksmith songs", "Guitar tabs"], Some(self.on_tabs as usize));
+        if let (_, Some(k)) = widgets::segmented(ui, pages, "pages", &seg)
+            && !self.running
+            && !self.tabs.busy()
+        {
+            self.on_tabs = k == 1;
+        }
+        y += 56.0;
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
+        if !dropped.is_empty() && !self.running && self.tabs.add(&dropped) {
+            self.on_tabs = true;
+        }
+        if self.on_tabs {
+            self.tabs.ui(ui, x0, w, y, full.max.y - PAD);
+            let _ = ui.allocate_rect(full, Sense::hover());
+            let go = std::env::var_os("QRS_CONVERT_GO").is_some();
+            if go && self.shot.as_ref().is_some_and(|s| s.1 == 2) && !self.tabs.busy() {
+                self.tabs.start(&ctx);
+            }
+            let finished = !go || !self.tabs.busy();
+            self.shoot(&ctx, finished);
+            return;
+        }
 
         // the title, and what it does
         text::draw(
@@ -561,29 +637,7 @@ impl eframe::App for App {
             self.start(&ctx);
         }
         let finished = !go || result.is_some();
-        if let Some((file, n)) = &mut self.shot {
-            if *n != 5 || finished {
-                *n += 1;
-            }
-            if *n == 6 {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
-            }
-            let got = ctx.input(|i| {
-                i.raw.events.iter().find_map(|e| match e {
-                    egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                    _ => None,
-                })
-            });
-            if let Some(img) = got {
-                let [w, h] = img.size;
-                let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
-                if let Some(buf) = image::RgbaImage::from_raw(w as u32, h as u32, rgba) {
-                    let _ = buf.save(&*file);
-                }
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-            ctx.request_repaint();
-        }
+        self.shoot(&ctx, finished);
     }
 }
 

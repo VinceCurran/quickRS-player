@@ -91,6 +91,19 @@ their bugs there.
   hear whether a strum went up or down, so the arrows are only a guide, and only
   the chords of down strums are checked.
 
+**Songs from printed guitar tabs** (Linux)
+
+*quickRS Converter > Guitar tabs* turns a tab saved as a PDF, such as an
+Ultimate Guitar official tab, into a Guitar Pro file and a song for quickRS.
+It lines the tab up with your own copy of the song when it finds one, and
+otherwise plays it on a synth guitar over a click. It needs Python and a few
+packages; see [tools/tab2gp](tools/tab2gp/README.md) for those, and for what it
+can and can't read.
+
+**Chord shapes over the tab:** chord boxes with finger numbers where your hand
+moves to a new shape, for any song with chords. *Settings > Display > Chord
+shapes over the tab* turns them off.
+
 **A guitar through a USB audio interface** (Linux and Android)
 
 Plug the guitar into a USB audio interface or amp modeller (any class-compliant
