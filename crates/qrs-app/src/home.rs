@@ -1040,7 +1040,11 @@ impl HomeView {
         // no songs at all: the main key adds a folder of them (P54.7), not easy songs there aren't
         let empty = st.songs.is_empty() && !st.scanning();
         let new_label = if empty {
-            "Add a folder of songs…"
+            if cfg!(target_os = "android") {
+                crate::library::ADD_TAB
+            } else {
+                "Add a folder of songs…"
+            }
         } else {
             new_label.as_str()
         };
@@ -1067,7 +1071,11 @@ impl HomeView {
         .clicked()
         {
             if empty {
-                self.reqs.push(Req::AddFolder);
+                self.reqs.push(if cfg!(target_os = "android") {
+                    Req::AddTab
+                } else {
+                    Req::AddFolder
+                });
             } else {
                 lv.go(st, new_view);
             }

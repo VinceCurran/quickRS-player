@@ -45,7 +45,6 @@ mod play_along;
 pub mod reset;
 mod setup;
 mod sync;
-#[cfg(not(target_os = "android"))]
 mod tabs;
 mod timing;
 mod timing_tool;
@@ -723,7 +722,6 @@ impl SettingsView {
                 });
             }
             "convert" => self.convert_act(st, arg),
-            #[cfg(not(target_os = "android"))]
             "tabs" => self.tabs_act(st, arg),
             "sync" => self.sync_act(st, arg),
             "savekeys" => self.save_keys(st),

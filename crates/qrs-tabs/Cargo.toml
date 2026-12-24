@@ -1,0 +1,27 @@
+[package]
+name = "qrs-tabs"
+description = "quickRS: printed guitar tabs (PDF or picture) read into Guitar Pro files and songs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+qrs-formats.workspace = true
+qrs-audio.workspace = true
+qrs-library.workspace = true
+serde_json.workspace = true
+serde_norway.workspace = true
+image.workspace = true
+flate2.workspace = true
+zip.workspace = true
+# PDFs, in pure Rust: the pictures and words on a page, and the page drawn when it has no pictures of its own
+hayro = { version = "0.10.0", default-features = false, features = ["embed-fonts"] }
+# Ogg Vorbis for the audio made here (libvorbis, built in: Android has no ffmpeg)
+vorbis_rs = { version = "0.5.6", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

@@ -187,14 +187,27 @@ their bugs there.
   hear whether a strum went up or down, so the arrows are only a guide, and only
   the chords of down strums are checked.
 
-**Songs from printed guitar tabs** (not on Android; only tried on Linux)
+**Songs from printed guitar tabs**
 
-*Settings > Library > Make songs from guitar tabs* turns a tab saved as a PDF, such as an
-Ultimate Guitar official tab, into a Guitar Pro file and a song for quickRS.
-It lines the tab up with your own copy of the song when it finds one, and
-otherwise plays it on a synth guitar over a click. It needs Python and a few
-packages; see [tools/tab2gp](tools/tab2gp/README.md) for those, and for what it
-can and can't read.
+quickRS turns a tab saved as a PDF (or a PNG or JPG), such as an Ultimate Guitar
+official tab, into a song and opens it. Nothing else has to be installed.
+
+* On a computer: *Add a tab...* in the library, or drop the PDF on the window.
+  A Guitar Pro file is saved next to the PDF too.
+* On Android: share the PDF to quickRS from your browser or file manager, open
+  it with quickRS, or use *Add a tab or song...* in the library. That one also
+  takes `.psarc` and `.feedpak` songs.
+
+The tab is lined up with your own copy of the song when there's one with its
+title, and otherwise played on a synth guitar over a click. *Settings > Library >
+Make songs from guitar tabs* lists the bars it wasn't sure of, and lets you
+choose the recording yourself.
+
+It reads frets, muted and ghost notes, rhythms, rests, ties, the tempo,
+hammer-ons, pull-offs, slides, bends, triplets and other groups, repeats and
+numbered endings. It doesn't read vibrato, palm mutes, harmonics, jumps (D.S. al
+Coda), lyrics or section names, nor chord sheets (words with chord names) or
+photos. Bends, slides and groups have only been tested on drawn examples.
 
 **Chord shapes over the tab:** chord boxes with finger numbers where your hand
 moves to a new shape, for any song with chords. A song's *Controls >

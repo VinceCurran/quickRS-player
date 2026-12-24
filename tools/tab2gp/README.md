@@ -1,19 +1,21 @@
 tab2gp
 ------
 
-Turns a printed guitar or bass tab (a PDF, PNG or JPG, such as an Ultimate
-Guitar official tab printed to PDF) into a Guitar Pro `.gp` file and a quickRS
-`.feedpak` song, with chord shapes over the tab. quickRS runs it from
-*Settings > Library > Make songs from guitar tabs*; it also works on its own:
+The first version of quickRS's guitar tab reader, in Python. **quickRS doesn't use
+it any more:** the reader is now built in (`crates/qrs-tabs`), and
+`quickrs-cli from-tab` runs it from a terminal. This stays for two jobs:
+
+* `bake.py` draws the digits, rests and letters the built-in reader compares a
+  page with, into `crates/qrs-tabs/src/templates.bin`.
+* `test_marks.py --save DIR` draws small tabs with known contents; some of them
+  are the built-in reader's tests (`crates/qrs-tabs/tests/drawn`).
+
+It also still works on its own, and can put a tab on any audio file:
 
 ```
-python3 tab2gp.py "my tab.pdf"
-python3 tab2gp.py "my tab.pdf" --song "the same song.psarc"
+python3 tab2gp.py "my tab.pdf" --audio song.mp3 --start 12.5
 python3 tab2gp.py --help
 ```
-
-If the song folder has a song with the tab's title, the tab is lined up with it
-and added as a part. Otherwise a synth guitar plays it over a click.
 
 It needs Python 3 with numpy, Pillow and PyYAML, poppler-utils and ffmpeg. On
 Fedora: `sudo dnf install python3-numpy python3-pillow python3-pyyaml poppler-utils ffmpeg-free`.
@@ -23,9 +25,9 @@ hammer-ons, pull-offs, slides, bends (quarter to two whole steps, releases and
 pre-bends), triplets and groups of 5, 6 and 7, repeats and numbered endings.
 Bars it isn't sure of are listed so you can check them.
 
-**What has been tested:** notes, rhythms, rests and ties on two real Ultimate
+**What has been tested:** notes, rhythms, rests and ties on three real Ultimate
 Guitar tabs. The other signs only on tabs drawn by `test_marks.py`, because
-neither tab has any; a real page may draw them differently.
+none of the three has any; a real page may draw them differently.
 
 **What it doesn't read:** vibrato, palm mutes, harmonics, jumps (D.S. al Coda),
 lyrics and section names.

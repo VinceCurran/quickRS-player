@@ -384,6 +384,8 @@ pub enum Req {
     Settings(&'static str),
     /// The system's folder picker, and the folder picked joins the library (the empty library's key, P54.7).
     AddFolder,
+    /// A guitar tab picked and made into a song.
+    AddTab,
     /// The first-time setup (P23.14; the getting-started welcome's place, P20.2).
     Setup,
     Fullscreen,
@@ -416,6 +418,13 @@ pub enum TextThen {
     /// "Delete Warm-ups?": a question, not a name box (P53.2: Delete playlist went at one click, no undo).
     Delete(String),
 }
+
+/// The key that makes a song from a guitar tab (on Android it takes songs too: there's no folder to copy them to).
+pub const ADD_TAB: &str = if cfg!(target_os = "android") {
+    "Add a tab or song\u{2026}"
+} else {
+    "Add a tab\u{2026}"
+};
 
 impl TextBox {
     /// Asks a yes or no question (nothing typed).
@@ -1337,6 +1346,7 @@ impl LibView {
                 self.ensure_visible(st, area);
             }
             "settings" => self.reqs.push(Req::Settings("audio")),
+            "add_tab" => self.reqs.push(Req::AddTab),
             "fullscreen" => self.reqs.push(Req::Fullscreen),
             "lick_open" => self.open_lick(st),
             "lick_delete" => self.delete_lick(st),
@@ -1972,6 +1982,9 @@ impl LibView {
             ("Fullscreen", vec!["F11"], "fullscreen", "dim"),
             ("Settings", vec!["F2"], "settings", "dim"),
         ];
+        if self.view != View::Lessons && self.view != View::Licks {
+            right.insert(0, (ADD_TAB, vec![], "add_tab", ""));
+        }
         let h = px(46.0);
         let cy = centery(bar);
         let width = |label: &str, keys: &[&str], kind: &str| -> f32 {
@@ -2135,10 +2148,12 @@ impl LibView {
         let head = Style::new(20.0, 800, th.text);
         let head_h = text::line_height(ctx, head);
         let bh = px(44.0);
-        let hint = if st.dirs.is_empty() {
-            "or drop a folder of songs on this window"
+        let hint = if cfg!(target_os = "android") {
+            "or share a tab's PDF to quickRS from another app"
+        } else if st.dirs.is_empty() {
+            "or drop a folder of songs, or a tab's PDF, on this window"
         } else {
-            "or drop a song file or a folder on this window"
+            "or drop a song file, a folder or a tab's PDF on this window"
         };
         let h = pad + head_h + px(10.0) + lines.len() as f32 * lh + px(18.0) + bh + px(12.0) + px(18.0) + pad;
         let card = Rect::from_min_size(
@@ -2161,31 +2176,36 @@ impl LibView {
             y += lh;
         }
         y += px(18.0);
-        let label = "Add a folder…";
-        let bw = button_width(ctx, label, "", 15.0, true);
-        let b = Rect::from_min_size(pos2(card.center().x - bw / 2.0, y), vec2(bw, bh));
-        if button(
-            ui,
-            b,
-            "lib-empty-add",
-            label,
-            "",
-            ButtonStyle {
-                primary: true,
+        // (Android has no folders to pick)
+        let mut keys = vec![(ADD_TAB, "lib-empty-tab", Req::AddTab)];
+        if !cfg!(target_os = "android") {
+            keys.insert(0, ("Add a folder…", "lib-empty-add", Req::AddFolder));
+        }
+        let widths: Vec<f32> = keys
+            .iter()
+            .map(|k| button_width(ctx, k.0, "", 15.0, true))
+            .collect();
+        let gap = px(12.0);
+        let all = widths.iter().sum::<f32>() + gap * (keys.len() - 1) as f32;
+        let mut bx = card.center().x - all / 2.0;
+        for (i, ((label, id, req), bw)) in keys.into_iter().zip(widths).enumerate() {
+            let b = Rect::from_min_size(pos2(bx, y), vec2(bw, bh));
+            bx = b.max.x + gap;
+            let style = ButtonStyle {
+                primary: i == 0,
                 icon: Some(Icon::Plus),
                 size: 15.0,
                 r: Some(14.0),
                 ..Default::default()
-            },
-        )
-        .clicked()
-        {
-            self.reqs.push(Req::AddFolder);
+            };
+            if button(ui, b, id, label, "", style).clicked() {
+                self.reqs.push(req);
+            }
         }
         text::draw(
             p,
             hint,
-            pos2(card.center().x, b.max.y + px(12.0)),
+            pos2(card.center().x, y + bh + px(12.0)),
             Align2::CENTER_TOP,
             Style::new(13.0, 600, th.caption),
             Some(inner),
@@ -4123,6 +4143,7 @@ fn static_str(s: &str) -> &'static str {
         "delete_pl" => "delete_pl",
         "select_preview" => "select_preview",
         "rescan" => "rescan",
+        "add_tab" => "add_tab",
         "fullscreen" => "fullscreen",
         "settings" => "settings",
         "lick_open" => "lick_open",

@@ -2,16 +2,21 @@
 //!
 //! Everything quickRS keeps (settings, scores, keys.json) lives in the app's external files folder,
 //! `/sdcard/Android/data/<package>/files`, and a `songs` folder inside it is read for psarcs and feedpaks.
-//! Copy songs and keys.json there over USB or with `adb push`.
+//! Copy songs and keys.json there over USB or with `adb push`, or bring them in with the library's "Add a tab or song"
+//! (the system's file picker). A tab's PDF or picture can also be shared to quickRS from another app, or opened with it.
+//!
+//! What's shared starts a second activity in this process. It never shows quickRS: it copies the file into the `inbox`
+//! folder, brings the first one forward (or starts it) and ends. The Java for that and for the picker is in
+//! android/inbox, built into the program as a dex.
 
 use std::os::fd::FromRawFd;
-use std::path::Path;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Once, OnceLock};
 use std::time::Duration;
 
 use eframe::egui;
-use jni::objects::{JObject, JString, JValue};
+use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use winit::platform::android::activity::AndroidApp;
 
@@ -77,6 +82,174 @@ fn ask_for_microphone(app: &AndroidApp) {
             log::warn!("microphone permission: {e}");
         }
     });
+}
+
+/// android/inbox/Inbox.java, made by its build.sh.
+static INBOX_DEX: &[u8] = include_bytes!("../../../android/inbox/inbox.dex");
+/// quickRS is on in this process.
+static RUNNING: AtomicBool = AtomicBool::new(false);
+/// Something is in the inbox.
+static ARRIVED: AtomicBool = AtomicBool::new(false);
+
+/// Loads the Inbox class (once) and calls `f` with it and the app's activity.
+fn with_inbox<T>(
+    app: &AndroidApp,
+    f: impl FnOnce(&mut JNIEnv, &JClass, &JObject) -> jni::errors::Result<T>,
+) -> jni::errors::Result<T> {
+    static CLASS: OnceLock<GlobalRef> = OnceLock::new();
+    // SAFETY: the VM outlives the app, and the activity this AndroidApp
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM)? };
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+    let mut env = vm.attach_current_thread()?;
+    let go = || {
+        let class = match CLASS.get() {
+            Some(c) => c.clone(),
+            None => {
+                // SAFETY: a static, and the loader only reads it
+                let dex =
+                    unsafe { env.new_direct_byte_buffer(INBOX_DEX.as_ptr() as *mut u8, INBOX_DEX.len())? };
+                let parent = env
+                    .call_method(&activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+                    .l()?;
+                let loader = env.new_object(
+                    "dalvik/system/InMemoryDexClassLoader",
+                    "(Ljava/nio/ByteBuffer;Ljava/lang/ClassLoader;)V",
+                    &[JValue::Object(&dex), JValue::Object(&parent)],
+                )?;
+                let name = env.new_string("io.github.quickrs.Inbox")?;
+                let class = env
+                    .call_method(
+                        &loader,
+                        "loadClass",
+                        "(Ljava/lang/String;)Ljava/lang/Class;",
+                        &[JValue::Object(&name)],
+                    )?
+                    .l()?;
+                let class = env.new_global_ref(class)?;
+                CLASS.get_or_init(|| class).clone()
+            }
+        };
+        let class = JClass::from(env.new_local_ref(class.as_obj())?);
+        f(&mut env, &class, &activity)
+    };
+    let r = go();
+    if r.is_err() && env.exception_check().unwrap_or(false) {
+        // (into the log; a call with one waiting would end the app)
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+    }
+    r
+}
+
+/// Whether this activity was started to hand a file over, not to show quickRS.
+fn is_share(app: &AndroidApp) -> bool {
+    let sig = "(Landroid/app/Activity;)Z";
+    with_inbox(app, |env, class, activity| {
+        env.call_static_method(class, "isShare", sig, &[JValue::Object(activity)])?
+            .z()
+    })
+    .unwrap_or_else(|e| {
+        log::warn!("what started quickRS can't be read: {e}");
+        false
+    })
+}
+
+/// Copies what was shared into the inbox and brings quickRS forward, answering the system meanwhile.
+fn take_share(app: &AndroidApp, inbox: PathBuf) {
+    let copier = {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let r = with_inbox(&app, |env, class, activity| {
+                let dir = env.new_string(inbox.to_string_lossy())?;
+                env.call_static_method(
+                    class,
+                    "take",
+                    "(Landroid/app/Activity;Ljava/lang/String;Z)V",
+                    &[
+                        JValue::Object(activity),
+                        JValue::Object(&dir),
+                        JValue::Bool(RUNNING.load(Ordering::Acquire).into()),
+                    ],
+                )?;
+                Ok(())
+            });
+            if let Err(e) = r {
+                log::error!("what was shared can't be taken: {e}");
+            }
+        })
+    };
+    while !copier.is_finished() {
+        app.poll_events(Some(Duration::from_millis(30)), |_| {});
+    }
+}
+
+/// The system's file picker; what's picked turns up in `arrived`.
+pub fn pick_files() -> Result<(), String> {
+    let app = APP.get().ok_or("quickRS isn't ready yet")?;
+    let inbox = files_dir(app).join("inbox");
+    with_inbox(app, |env, class, activity| {
+        let dir = env.new_string(inbox.to_string_lossy())?;
+        env.call_static_method(
+            class,
+            "pick",
+            "(Landroid/app/Activity;Ljava/lang/String;)V",
+            &[JValue::Object(activity), JValue::Object(&dir)],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| format!("The file picker can't be opened: {e}"))
+}
+
+/// What's whole in the inbox (a file being copied ends in .part).
+fn in_inbox(inbox: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(inbox)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|f| f.path())
+        .filter(|p| p.is_file() && p.extension().is_none_or(|e| e != "part"))
+        .collect()
+}
+
+/// Files that came in since the last call, moved to the `tabs` folder in `root`, and what went wrong with others. A
+/// thread looks for them and wakes the app.
+pub fn arrived(ctx: &egui::Context, root: &Path) -> (Vec<PathBuf>, Vec<String>) {
+    static WATCH: Once = Once::new();
+    let inbox = root.join("inbox");
+    WATCH.call_once(|| {
+        let (ctx, inbox) = (ctx.clone(), inbox.clone());
+        std::thread::spawn(move || {
+            loop {
+                if !in_inbox(&inbox).is_empty() {
+                    ARRIVED.store(true, Ordering::Release);
+                    ctx.request_repaint();
+                }
+                std::thread::sleep(Duration::from_millis(700));
+            }
+        });
+    });
+    let (mut files, mut errors) = (Vec::new(), Vec::new());
+    if !ARRIVED.swap(false, Ordering::AcqRel) {
+        return (files, errors);
+    }
+    let tabs = root.join("tabs");
+    let _ = std::fs::create_dir_all(&tabs);
+    for f in in_inbox(&inbox) {
+        if f.extension().is_some_and(|e| e == "error") {
+            errors.push(std::fs::read_to_string(&f).unwrap_or_default());
+            let _ = std::fs::remove_file(&f);
+            continue;
+        }
+        let to = tabs.join(f.file_name().unwrap_or_default());
+        match std::fs::rename(&f, &to) {
+            Ok(()) => files.push(to),
+            Err(e) => {
+                errors.push(format!("A file that came in can't be kept: {e}"));
+                let _ = std::fs::remove_file(&f);
+            }
+        }
+    }
+    (files, errors)
 }
 
 /// The running app, for what's asked of the system later (`android_main` sets it).
@@ -278,6 +451,14 @@ fn android_main(app: AndroidApp) {
             .with_tag("quickRS"),
     );
     let files = files_dir(&app);
+    if is_share(&app) {
+        return take_share(&app, files.join("inbox"));
+    }
+    // (one quickRS in a process: a second start of it just ends, and the first is behind it)
+    if RUNNING.swap(true, Ordering::AcqRel) {
+        log::info!("quickRS is running already");
+        return;
+    }
     // (the first-time setup offers <data>/songs as the songs folder: Android has no Music folder for quickRS)
     let _ = std::fs::create_dir_all(files.join("songs"));
     // SAFETY: set before any other thread starts
@@ -290,6 +471,7 @@ fn android_main(app: AndroidApp) {
         Ok(a) => a,
         Err(e) => {
             log::error!("{e}");
+            RUNNING.store(false, Ordering::Release);
             return;
         }
     };
@@ -301,4 +483,5 @@ fn android_main(app: AndroidApp) {
     if let Err(e) = crate::run(args, opts) {
         log::error!("quickRS stopped: {e}");
     }
+    RUNNING.store(false, Ordering::Release);
 }

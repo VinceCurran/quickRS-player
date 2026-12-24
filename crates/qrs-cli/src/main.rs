@@ -210,6 +210,35 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
+    /// Make a song from a printed guitar tab (a PDF or a picture): lined up with the recording in your song folder
+    /// that has its title, or on a synth guitar over a click. A Guitar Pro file is saved next to the tab.
+    FromTab {
+        file: PathBuf,
+        /// where the song goes (default: your first song folder)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// a .psarc or .feedpak of the same recording, instead of looking for one
+        #[arg(long)]
+        recording: Option<PathBuf>,
+        /// play over a click even when there's a recording
+        #[arg(long, conflicts_with = "recording")]
+        click: bool,
+        /// where the Guitar Pro file goes
+        #[arg(long)]
+        gp: Option<PathBuf>,
+        /// replace files made before
+        #[arg(long)]
+        force: bool,
+        /// beats per minute, when the page has none or it's misread
+        #[arg(long)]
+        tempo: Option<u32>,
+        /// low string to high, e.g. "D A D G B E"
+        #[arg(long)]
+        tuning: Option<String>,
+        /// only print every bar as it's read, and save nothing
+        #[arg(long)]
+        dump: bool,
+    },
     /// Load every song in the library folders (psarc and feedpak), every part at several difficulties, and
     /// report problems. With --python, also compare each chart with the Python reference's output.
     VerifyLibrary(verify::Args),
@@ -604,6 +633,37 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             dir,
         } => cmd_feedpak(&keys, &file, output, song_key.as_deref(), dir),
         Cmd::ConvertFolder { from, to, dir, force } => cmd_convert_folder(&keys, &from, &to, dir, force),
+        Cmd::FromTab {
+            file,
+            output,
+            recording,
+            click,
+            gp,
+            force,
+            tempo,
+            tuning,
+            dump,
+        } => {
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            let library = || rs_dirs().into_iter().find(|d| d.is_dir());
+            let o = qrs_tabs::Options {
+                songs: output.or_else(library).unwrap_or_else(|| PathBuf::from(".")),
+                recording,
+                click,
+                gp: Some(gp.unwrap_or_else(|| file.with_extension("gp"))),
+                replace: force,
+                tempo,
+                tuning,
+            };
+            if dump {
+                let tab = qrs_tabs::read(&file, &o, &stop).map_err(anyhow::Error::msg)?;
+                print!("{}", tab.dump());
+                return Ok(());
+            }
+            let out = qrs_tabs::make(&file, &o, &keys, &stop, &|s, _| println!("{s}"));
+            println!("{}", out.map_err(anyhow::Error::msg)?.display());
+            Ok(())
+        }
         Cmd::Extract {
             file,
             out_dir,

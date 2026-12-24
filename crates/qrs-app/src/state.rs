@@ -46,6 +46,8 @@ pub struct AppState {
     pub convert: crate::convert::Converter,
     /// Songs made from printed guitar tabs, on a thread; the library is read again when they are.
     pub tabs: crate::tabsong::Tabs,
+    /// The song just made from a tab, to open.
+    pub tab_song: Option<std::path::PathBuf>,
     /// Songs, scores and settings kept the same on your other devices.
     pub sync: crate::sync::Sync,
     /// A song being shared out.
@@ -223,6 +225,7 @@ impl AppState {
             key_find: Default::default(),
             convert: Default::default(),
             tabs: Default::default(),
+            tab_song: None,
             sync: Default::default(),
             share: None,
             scan_pending: false,
@@ -290,6 +293,7 @@ impl AppState {
             key_find: Default::default(),
             convert: Default::default(),
             tabs: Default::default(),
+            tab_song: None,
             sync: Default::default(),
             share: None,
             scan_pending: false,
@@ -768,28 +772,108 @@ impl AppState {
         }
     }
 
-    /// Read the guitar tabs chosen (Settings › Library), on a thread.
-    #[cfg(not(target_os = "android"))]
-    pub fn make_tab_songs(&mut self) -> Result<(), String> {
-        let ctx = self.ctx.clone();
-        self.tabs.start(move || ctx.request_repaint())
+    /// Where a new song goes: your first song folder, as for songs that sync brings (never the game's own, which isn't
+    /// synced), or quickRS's own when you have none.
+    fn songs_home(&mut self) -> Result<std::path::PathBuf, String> {
+        use qrs_library::config::{default_songs_dir, is_rs_dlc};
+        let mine = |d: &std::path::PathBuf| d.is_dir() && !is_rs_dlc(d);
+        if let Some(d) = self.config.library_dirs().into_iter().find(mine) {
+            return Ok(d);
+        }
+        let d = default_songs_dir(&self.data.root);
+        std::fs::create_dir_all(&d).map_err(|e| format!("The songs folder can't be made: {e}"))?;
+        self.add_folder(&d)?;
+        Ok(d)
     }
 
-    /// Guitar tabs read: said, and the songs made from them read into the library.
+    /// A song file that was picked, moved into the song folder.
+    #[cfg(target_os = "android")]
+    pub fn keep_song(&mut self, file: &std::path::Path) -> Result<std::path::PathBuf, String> {
+        let name = file
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let song = file
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| crate::tabsong::SONG_FILES.contains(&e.to_lowercase().as_str()));
+        if !song {
+            let _ = std::fs::remove_file(file);
+            return Err(format!(
+                "{name} isn't a tab (.pdf, .png, .jpg) or a song (.psarc, .feedpak)"
+            ));
+        }
+        let to = self.songs_home()?.join(&name);
+        // (the song folder may be on another disk)
+        std::fs::rename(file, &to)
+            .or_else(|_| std::fs::copy(file, &to).and_then(|_| std::fs::remove_file(file)))
+            .map_err(|e| format!("{name} can't be kept: {e}"))?;
+        self.scan_soon();
+        Ok(to)
+    }
+
+    /// Read the guitar tabs chosen, on a thread, into the song folder.
+    pub fn make_tab_songs(&mut self) -> Result<(), String> {
+        let to = self.songs_home()?;
+        let ctx = self.ctx.clone();
+        self.tabs
+            .start(to, self.keys.clone(), move || ctx.request_repaint())
+    }
+
+    /// Guitar tabs brought in (picked, dropped or shared): read at once, or after the ones being read.
+    pub fn import_tabs(&mut self, files: &[std::path::PathBuf]) {
+        if self.tabs.running() {
+            self.tabs.queue(files);
+            self.say("Reading another tab first: this one comes after it");
+            return;
+        }
+        if !self.tabs.add(files) {
+            return;
+        }
+        // (tabs_step says it's at it)
+        if let Err(e) = self.make_tab_songs() {
+            self.say_error(e);
+        }
+    }
+
+    /// Guitar tabs read: said, and the songs made from them read into the library. One song is kept in `tab_song`,
+    /// for the app to open.
     fn tabs_step(&mut self) {
         let Some(w) = self.tabs.poll() else {
+            if let Some(s) = self.tabs.still_at() {
+                self.say(s);
+            }
+            if self.tabs.running() {
+                self.ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            }
             return;
         };
-        crate::applog::write(&format!("tabs: {} made, {} failed", w.made, w.failed));
-        if w.made > 0 {
+        crate::applog::write(&format!("tabs: {} made, {} failed", w.songs.len(), w.failed));
+        if !w.songs.is_empty() {
             self.scan_soon();
         }
-        let s = if w.made == 1 { "" } else { "s" };
-        self.say(match (w.made, w.failed) {
-            (0, 0) => "Stopped reading tabs".to_string(),
-            (n, 0) => format!("{n} guitar tab{s} read"),
-            (n, f) => format!("{n} guitar tab{s} read, {f} failed: Settings \u{203a} Library says why"),
-        });
+        let n = w.songs.len();
+        let s = if n == 1 { "" } else { "s" };
+        let look = w.log.iter().any(|l| l.0.starts_with("Check these bars"));
+        match (n, w.failed) {
+            (0, 0) => self.say("Stopped reading tabs"),
+            (0, 1) => self.say_error(w.why.clone()),
+            (0, f) => self.say_error(format!("None of the {f} tabs could be read: {}", w.why)),
+            (n, 0) if look => self.say(format!(
+                "{n} song{s} made, with some bars to check: Settings \u{203a} Library lists them"
+            )),
+            (n, 0) => self.say(format!("{n} song{s} made from your tab{s}")),
+            (n, f) => self.say(format!(
+                "{n} song{s} made, {f} failed: Settings \u{203a} Library says why"
+            )),
+        }
+        let more = self.tabs.take_waiting();
+        if !more.is_empty() {
+            self.import_tabs(&more);
+        } else if let [one] = &w.songs[..] {
+            self.tab_song = Some(one.clone());
+        }
     }
 
     /// The feedpaks in `to` read into the library: added as a song folder unless a library folder holds it already

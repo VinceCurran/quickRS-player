@@ -574,6 +574,7 @@ impl QuickRs {
                         self.state.say(crate::dialogs::NO_PICKER);
                     }
                 }
+                Req::AddTab => self.pick_tab(),
                 Req::Setup => self.open_setup(),
                 Req::Room => self.open_room(),
             }
@@ -661,6 +662,60 @@ impl QuickRs {
     }
 
     /// A song file dropped on the window: its part picker (like the Python app's drag and drop).
+    /// The system's file picker for guitar tabs; what's picked is read at once.
+    fn pick_tab(&mut self) {
+        #[cfg(target_os = "android")]
+        if let Err(e) = crate::android::pick_files() {
+            self.state.say_error(e);
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let files = crate::dialogs::pick_tabs();
+            if !files.is_empty() {
+                self.state.import_tabs(&files);
+            } else if crate::dialogs::unavailable() {
+                self.state.say(crate::dialogs::NO_PICKER_FILE);
+            }
+        }
+    }
+
+    /// Files shared to quickRS or picked on Android: tabs are read, songs go in the song folder and open.
+    #[cfg(target_os = "android")]
+    fn take_inbox(&mut self) {
+        let (files, errors) = crate::android::arrived(&self.state.ctx, &self.state.data.root);
+        for e in errors {
+            self.state.say_error(e);
+        }
+        let (tabs, songs): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| crate::tabsong::is_tab(f));
+        if !tabs.is_empty() {
+            self.state.import_tabs(&tabs);
+        }
+        for f in songs {
+            match self.state.keep_song(&f) {
+                Ok(p) => self.state.tab_song = Some(p),
+                Err(e) => self.state.say_error(e),
+            }
+        }
+    }
+
+    /// The song made from a tab opens its part picker, unless you're playing or looking at what was read.
+    fn open_tab_song(&mut self) {
+        if self.state.tab_song.is_none() || self.loading.is_some() || self.setup.is_some() {
+            return;
+        }
+        let Some(song) = self.state.tab_song.take() else {
+            return;
+        };
+        if self.player.is_some() || self.room.is_some() || self.settings.is_some() {
+            return;
+        }
+        let said = self.state.toast.take();
+        self.open_dropped(song);
+        if said.is_some() {
+            self.state.toast = said;
+        }
+    }
+
     fn open_dropped(&mut self, path: std::path::PathBuf) {
         let name = path
             .file_name()
@@ -1386,6 +1441,11 @@ impl eframe::App for QuickRs {
                     self.cap_drop = Some(rx);
                 }
             }
+            let (tabs, dropped): (Vec<_>, Vec<_>) =
+                dropped.into_iter().partition(|p| crate::tabsong::is_tab(p));
+            if !tabs.is_empty() {
+                self.state.import_tabs(&tabs);
+            }
             for path in dropped {
                 let ext = path
                     .extension()
@@ -1418,6 +1478,9 @@ impl eframe::App for QuickRs {
         }
         self.state.refresh();
         self.check_setup();
+        #[cfg(target_os = "android")]
+        self.take_inbox();
+        self.open_tab_song();
         // the screen stays on while a song plays or a recording runs (issue #7: it went dark mid-song)
         let busy =
             self.player.as_ref().is_some_and(|p| p.transport.playing()) || self.state.rec.status().is_some();

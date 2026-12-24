@@ -14,11 +14,17 @@ use qrs_ui::widgets::{self, ButtonStyle};
 
 use super::{SettingsView, centre_y, line_h, snap};
 use crate::state::AppState;
-use crate::tabsong;
 
-const WHAT: &str = "Reads a printed tab, such as an Ultimate Guitar page saved as a PDF, and makes a Guitar Pro file \
-                    next to it and a song in your song folder, with chord shapes over the tab. The PDF is only read. \
-                    Bars it isn't sure of are listed below, so you can check them.";
+const WHAT: &str = if ANDROID {
+    "Reads a printed tab, such as an Ultimate Guitar page saved as a PDF, and makes a song of it with chord shapes over \
+     the tab. You can also share the PDF to quickRS from another app. Bars it isn't sure of are listed below, so you \
+     can check them."
+} else {
+    "Reads a printed tab, such as an Ultimate Guitar page saved as a PDF, and makes a song of it in your song folder, \
+     with chord shapes over the tab, and a Guitar Pro file next to the PDF. The PDF is only read. Dropping it on the \
+     window does the same. Bars it isn't sure of are listed below, so you can check them."
+};
+const ANDROID: bool = cfg!(target_os = "android");
 /// The lines kept in view (the last ones).
 const LINES: usize = 40;
 
@@ -27,7 +33,7 @@ fn name(p: &Path) -> String {
 }
 
 impl SettingsView {
-    /// The fold, and the card under it while it's open. Not on Android: the reader is a Python program.
+    /// The fold, and the card under it while it's open.
     pub(super) fn draw_tabs_fold(&mut self, ui: &mut Ui, st: &mut AppState, x: f32, y: f32, body: Rect) -> f32 {
         let w = snap(body.width().min(760.0));
         let (h, open) = self.fold(
@@ -37,7 +43,7 @@ impl SettingsView {
             w,
             "tabs",
             "Make songs from guitar tabs",
-            "a printed tab (PDF or picture) as a song and a Guitar Pro file",
+            "a printed tab (PDF or picture) as a song to play",
         );
         self.anchor("tabs", y, body);
         if !open {
@@ -59,7 +65,6 @@ impl SettingsView {
         let work = st.tabs.work();
         let cs = Style::new(13.0, 500, th.text_2);
         let what = text::wrap(&ctx, WHAT, cs, wd);
-        let missing = tabsong::find_tool().is_none();
         // what the reader said: long lines wrapped, the last ones kept
         let mut said: Vec<(String, bool)> = Vec::new();
         for (s, ok) in &work.log {
@@ -70,12 +75,13 @@ impl SettingsView {
         let cut = said.len().saturating_sub(LINES);
         let said = &said[cut..];
         let row_h = l13 + px(6.0) + px(52.0) + px(14.0);
+        let n_rows = if ANDROID { 1 } else { 2 };
         let sw_h = Self::h_switch("sm", true);
         let card_h = pad
             + Self::h_heading(&ctx)
             + what.len() as f32 * (l13 + px(2.0))
             + px(18.0)
-            + 2.0 * row_h
+            + n_rows as f32 * row_h
             + sw_h
             + px(14.0)
             + px(46.0)
@@ -109,7 +115,8 @@ impl SettingsView {
             None => "Looked up by title in your song folder".to_string(),
             Some(s) => name(s),
         };
-        let rows: [(&str, String, &str, Vec<(&str, &str, bool)>); 2] = [
+        // (Android's picker gives no recording to go with a tab)
+        let mut rows: Vec<(&str, String, &str, Vec<(&str, &str, bool)>)> = vec![
             (
                 "Tab",
                 tab,
@@ -126,6 +133,7 @@ impl SettingsView {
                 ],
             ),
         ];
+        rows.truncate(n_rows);
         for (label, line, sub, buttons) in rows {
             let ls = Style::new(13.0, 700, th.text);
             text::draw(&p, label, pos2(x, y), Align2::LEFT_TOP, ls, None);
@@ -161,8 +169,8 @@ impl SettingsView {
             x,
             y,
             wd,
-            "Replace the files made before",
-            "off: a song or .gp file already there is left alone",
+            "Make it again if it was made before",
+            "off: a song already there is left alone",
             st.tabs.replace,
             "tabs:replace",
             "sm",
@@ -172,7 +180,7 @@ impl SettingsView {
         y += px(14.0);
         let bw = widgets::button_width(&ctx, "Make the song", "", 14.0, false).max(px(130.0));
         let go = Rect::from_min_size(pos2(x, y), vec2(bw, px(46.0)));
-        let ready = !missing && !st.tabs.files.is_empty();
+        let ready = !st.tabs.files.is_empty();
         self.button(
             ui,
             go,
@@ -187,12 +195,7 @@ impl SettingsView {
                 ..Default::default()
             },
         );
-        let (line, col) = if missing {
-            (
-                "The tab reader is missing: the tab2gp folder goes next to quickRS".to_string(),
-                th.miss,
-            )
-        } else if running {
+        let (line, col) = if running {
             let n = st.tabs.files.len();
             (
                 format!("Reading tab {} of {n}\u{2026}", (work.done + 1).min(n)),
@@ -202,7 +205,7 @@ impl SettingsView {
             ("Stopped".into(), th.text)
         } else if work.finished {
             (
-                format!("Done: {} made, {} failed", work.made, work.failed),
+                format!("Done: {} made, {} failed", work.songs.len(), work.failed),
                 if work.failed > 0 { th.miss } else { th.hit },
             )
         } else if ready {
@@ -212,7 +215,7 @@ impl SettingsView {
         };
         let sx = go.max.x + px(16.0);
         let mut end = x + wd;
-        if work.finished && work.made > 0 && !running {
+        if work.finished && !work.songs.is_empty() && !running && !ANDROID {
             let w = widgets::button_width(&ctx, "Open the folder", "", 12.0, false);
             let r = Rect::from_min_size(pos2(end - w, centre_y(go) - px(15.0)), vec2(w, px(30.0)));
             end = r.min.x - px(8.0);
@@ -253,17 +256,26 @@ impl SettingsView {
     /// The card's buttons.
     pub(super) fn tabs_act(&mut self, st: &mut AppState, arg: &str) {
         match arg {
+            // (what's picked on Android arrives later, and is read at once)
+            #[cfg(target_os = "android")]
+            "files" => {
+                if let Err(e) = crate::android::pick_files() {
+                    self.say(e);
+                }
+            }
+            #[cfg(not(target_os = "android"))]
             "files" => {
                 let f = crate::dialogs::pick_tabs();
                 if !st.tabs.add(&f) && crate::dialogs::unavailable() {
-                    self.say(crate::dialogs::NO_PICKER);
+                    self.say(crate::dialogs::NO_PICKER_FILE);
                 }
             }
+            #[cfg(not(target_os = "android"))]
             "song" => {
                 if let Some(f) = crate::dialogs::pick_song() {
                     st.tabs.song = Some(f);
                 } else if crate::dialogs::unavailable() {
-                    self.say(crate::dialogs::NO_PICKER);
+                    self.say(crate::dialogs::NO_PICKER_FILE);
                 }
             }
             "nosong" => st.tabs.song = None,
@@ -278,7 +290,7 @@ impl SettingsView {
                 self.say("Stopping");
             }
             "open" => {
-                if let Some(d) = st.tabs.files.first().and_then(|f| f.parent()) {
+                if let Some(d) = st.tabs.work().songs.first().and_then(|f| f.parent()) {
                     crate::recording::open_dir(d);
                 }
             }
