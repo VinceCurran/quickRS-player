@@ -145,7 +145,8 @@ jobs:
 
   mac:
     needs: name
-    runs-on: macos-15
+    # Intel: GitHub's Apple Silicon machines weren't to be had (three jobs in a row, 2026-12-24); either builds both
+    runs-on: macos-15-intel
     timeout-minutes: 90
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
