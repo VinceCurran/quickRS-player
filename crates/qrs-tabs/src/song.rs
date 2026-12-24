@@ -731,7 +731,8 @@ fn write(
             true,
         );
         // the synth reads the part as the player will: from a pack
-        let draft = out.with_extension("draft.feedpak");
+        // (not named as a song, or the library or sync could take it for one)
+        let draft = out.with_extension("draft");
         let r = save(&u.files, &draft).and_then(|()| add_guitar(&draft, &id, &mut pcm, bass, stop));
         let _ = std::fs::remove_file(&draft);
         stopped(stop)?;

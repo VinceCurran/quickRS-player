@@ -841,8 +841,8 @@ impl AppState {
     /// for the app to open.
     fn tabs_step(&mut self) {
         let Some(w) = self.tabs.poll() else {
-            if let Some(tab) = self.tabs.still_at() {
-                self.say(format!("Making a song from {tab}\u{2026}"));
+            if let Some(s) = self.tabs.still_at() {
+                self.say(s);
             }
             if self.tabs.running() {
                 self.ctx.request_repaint_after(std::time::Duration::from_secs(1));

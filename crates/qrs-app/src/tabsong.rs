@@ -143,14 +143,20 @@ impl Tabs {
         Ok(())
     }
 
-    /// Every few seconds while it reads: the tab it's on, to say so (the messages go away by themselves).
+    /// Every few seconds while it reads: what to say (the messages go away by themselves).
     pub fn still_at(&mut self) -> Option<String> {
         if !self.running || self.told.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
             return None;
         }
         self.told = Some(Instant::now());
-        let i = lock(&self.work).done.min(self.files.len().checked_sub(1)?);
-        Some(self.files[i].file_stem()?.to_string_lossy().into_owned())
+        let n = self.files.len();
+        Some(match n {
+            1 => "Making a song from your tab\u{2026}".to_string(),
+            _ => format!(
+                "Making songs from your tabs: {} of {n}\u{2026}",
+                (lock(&self.work).done + 1).min(n)
+            ),
+        })
     }
 
     /// Stop after the step it's on.
@@ -210,5 +216,36 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         };
         assert!(w.failed == 1 && w.songs.is_empty() && !w.why.is_empty());
+    }
+
+    #[test]
+    fn a_tabs_song_is_one_that_sync_shares() {
+        let dir = tempfile::tempdir().unwrap();
+        let tab = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../qrs-tabs/tests/drawn/files.png"
+        );
+        let copy = dir.path().join("files.png");
+        std::fs::copy(tab, &copy).unwrap();
+        let songs = dir.path().join("songs");
+        std::fs::create_dir(&songs).unwrap();
+        let mut k = Tabs::default();
+        assert!(k.add(&[copy]));
+        k.start(songs.clone(), Keys::default(), || {}).unwrap();
+        let w = loop {
+            // (nothing half made is taken for a song meanwhile)
+            for f in std::fs::read_dir(&songs).unwrap().flatten() {
+                assert!(!f.file_name().to_string_lossy().contains("draft.feedpak"));
+            }
+            if let Some(w) = k.poll() {
+                break w;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let mut shared = qrs_sync::songs::Songs::load(dir.path().join("sync.json"));
+        assert!(shared.refresh(&[songs], &[], &|| true));
+        let names: Vec<_> = shared.list().into_iter().map(|s| s.name).collect();
+        assert_eq!(w.songs.len(), 1);
+        assert_eq!(names, [w.songs[0].file_name().unwrap().to_str().unwrap()]);
     }
 }
