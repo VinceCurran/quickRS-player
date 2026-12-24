@@ -47,7 +47,10 @@ pub const SIG_NAME: &str = "SHA256SUMS.txt.sig";
 /// The owner's release-signing public key (hex), when the build was given one: then a release must be signed.
 pub const PUBKEY: Option<&str> = option_env!("QUICKRS_UPDATE_PUBKEY");
 /// A shared build (`--profile dist`: the release zips), which checks for updates by itself (build.rs says).
-pub const SHARED: bool = matches!(env!("QUICKRS_PROFILE").as_bytes(), b"dist");
+pub const SHARED: bool = !FORK && matches!(env!("QUICKRS_PROFILE").as_bytes(), b"dist");
+/// A fork's download (built with `QUICKRS_FORK` set, .github/workflows/builds.yml): the release asked about is the
+/// original's, which would replace the fork's version and lose what it adds, so it never updates itself.
+pub const FORK: bool = option_env!("QUICKRS_FORK").is_some();
 /// Automatic checks at most this often.
 const CHECK_EVERY_S: u64 = 24 * 3600;
 /// No asset is bigger than this (a guard against a runaway download).
@@ -105,6 +108,8 @@ pub mod words {
     pub const SWAP: &str = "Couldn't put the new version in place (a file may be open in another program), so \
         nothing was changed. Try again, or download it from the website.";
     pub const SOURCE: &str = "This is a build from source: git pull and a rebuild update it.";
+    pub const FORKED: &str =
+        "This is a fork's build, so quickRS can't update it. Download new versions where you got this one.";
     pub const READ: &str = "Couldn't read the update's file.";
 
     /// No download for this system in the release (yet: the Mac build is attached after the Windows one).
@@ -1160,7 +1165,11 @@ impl Updater {
         }
         let (phase, ctx) = (self.phase.clone(), self.ctx.clone());
         if !SHARED && std::env::var_os("QUICKRS_UPDATE_URL").is_none() {
-            Self::set(&phase, &ctx, Phase::Failed(words::SOURCE.into()));
+            Self::set(
+                &phase,
+                &ctx,
+                Phase::Failed(if FORK { words::FORKED } else { words::SOURCE }.into()),
+            );
             return;
         }
         Self::set(&phase, &ctx, Phase::Checking);

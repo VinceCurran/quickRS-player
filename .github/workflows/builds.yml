@@ -1,0 +1,252 @@
+# The downloads of this fork (VinceCurran/quickRS-player): Linux, Windows, Mac and Android, built by GitHub.
+#
+#   a push to main, android or tab-to-song, a pull request, or "Run workflow": everything is built and kept for 14 days
+#     on the run's page (Actions > builds > the run > Artifacts; downloading those needs a GitHub sign-in)
+#   a tag such as v0.6.0-fork.1 (pushed, or made by publishing a release on the Releases page): the same files are
+#     attached to that tag's release, for anyone to download. A tag with a "-" makes a pre-release.
+#
+# Android updates install over an older version only when both have the same signature. The key is in two repository
+# secrets, ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD. Without them the app is signed with a throwaway key,
+# named "-testkey", and left out of releases.
+#
+# As in the other workflows: actions pinned to commits, a read-only token except in the job that only publishes, and
+# the signing key only in a step that builds nothing.
+name: builds
+
+on:
+  push:
+    branches: [main, android, tab-to-song, claude/project-thread-8s0i9d]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: builds-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # the in-app updater offers the original quickRS, which would replace this version (update.rs)
+  QUICKRS_FORK: "1"
+
+jobs:
+  name:
+    if: github.repository == 'VinceCurran/quickRS-player'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What the files are called
+        id: name
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+              echo "::error::the tag must look like v1.2.3 or v1.2.3-fork.1"; exit 1
+            fi
+            name="${GITHUB_REF_NAME#v}"
+            [ "${name%%-*}" = "$v" ] || echo "::warning::the tag says ${name%%-*} but Cargo.toml says $v"
+          else
+            name="$v-${GITHUB_SHA:0:7}"
+          fi
+          echo "name=$name" | tee -a "$GITHUB_OUTPUT"
+
+  linux:
+    needs: name
+    runs-on: ubuntu-latest
+    # the oldest glibc to run on (2.35: Ubuntu 22.04, Debian 12, Fedora 36 and newer)
+    container: ubuntu:22.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential ca-certificates clang curl desktop-file-utils file git libasound2-dev libclang-dev pkg-config
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+      - name: Test
+        run: cargo test --workspace --no-fail-fast
+      - name: Build
+        env:
+          LABEL: ${{ needs.name.outputs.name }}
+        run: |
+          bash tools/linux/bundle.sh
+          rm dist/linux/SHA256SUMS.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: linux
+          path: dist/linux/*
+          retention-days: 14
+          if-no-files-found: error
+
+  windows:
+    needs: name
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: libclang for bindgen
+        shell: bash
+        run: |
+          for d in "C:/Program Files/LLVM/bin" "$LLVM_PATH/bin"; do
+            if [ -f "$d/libclang.dll" ]; then echo "LIBCLANG_PATH=$d" >> "$GITHUB_ENV"; exit 0; fi
+          done
+          echo "no libclang.dll on the runner" >&2; exit 1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          workspaces: ". -> target/share"
+      - name: Build
+        shell: pwsh
+        run: ./share/package.ps1
+      - name: Name
+        shell: bash
+        env:
+          NAME: ${{ needs.name.outputs.name }}
+        run: mkdir out && mv dist/share/quickRS-*-windows-x64.zip "out/quickRS-$NAME-windows-x64.zip"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: windows
+          path: out/*
+          retention-days: 14
+          if-no-files-found: error
+
+  mac:
+    needs: name
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+      - name: Build (Apple Silicon and Intel)
+        run: bash tools/mac/bundle.sh
+      - name: Name
+        env:
+          NAME: ${{ needs.name.outputs.name }}
+        run: |
+          mkdir out
+          for e in zip dmg; do mv dist/mac/quickRS-*-macos-universal.$e "out/quickRS-$NAME-macos-universal.$e"; done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: mac
+          path: out/*
+          retention-days: 14
+          if-no-files-found: error
+
+  android:
+    needs: name
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      NDK: 29.0.14206865
+      # the certificate of the key that signed the 0.3.0-fork releases (public: it is in every APK)
+      SIGNER: 6defca3634ececa6ce01ae7497e51cdcf50b6866241501710e17fe7d870996fa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libclang-dev
+          rustup toolchain install
+          rustup target add aarch64-linux-android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK" > /dev/null
+          tc="$ANDROID_HOME/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          {
+            echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK"
+            echo "CC_aarch64_linux_android=$tc/bin/aarch64-linux-android26-clang"
+            echo "CXX_aarch64_linux_android=$tc/bin/aarch64-linux-android26-clang++"
+            echo "AR_aarch64_linux_android=$tc/bin/llvm-ar"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$tc/bin/aarch64-linux-android26-clang"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--sysroot=$tc/sysroot"
+          } >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+      - name: Build (signed with a throwaway key)
+        run: |
+          command -v cargo-apk > /dev/null || cargo install cargo-apk --version 0.10.0 --locked
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass throwaway -keypass throwaway \
+            -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=quickRS test build"
+          CARGO_APK_RELEASE_KEYSTORE="$RUNNER_TEMP/test.keystore" CARGO_APK_RELEASE_KEYSTORE_PASS=throwaway \
+            cargo apk build -p qrs-app --lib --release
+      - name: Sign
+        env:
+          NAME: ${{ needs.name.outputs.name }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir out
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          if [ -z "$KEYSTORE" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "::warning::No signing key in the repository's secrets: this app can't update an installed one, and isn't put in a release."
+            cp target/release/apk/quickRS.apk "out/quickRS-$NAME-android-arm64-testkey.apk"
+            exit 0
+          fi
+          key="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$key"
+          apk="out/quickRS-$NAME-android-arm64.apk"
+          "$apksigner" sign --ks "$key" --ks-pass env:KEYSTORE_PASS --out "$apk" target/release/apk/quickRS.apk
+          rm -f "$apk.idsig"
+          "$apksigner" verify --print-certs "$apk" | tee certs.txt
+          if ! grep -q "certificate SHA-256 digest: $SIGNER" certs.txt; then
+            echo "::error::Signed with a different key from the earlier releases: it wouldn't install over them."; exit 1
+          fi
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: android
+          path: out/*
+          retention-days: 14
+          if-no-files-found: error
+
+  # the only job that can write, and it runs none of the repository's code
+  release:
+    needs: [name, linux, windows, mac, android]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd files
+          rm -f ./*-testkey.apk
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          pre=(); case "$TAG" in *-*) pre=(--prerelease) ;; esac
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag "${pre[@]}" --title "quickRS ${TAG#v}" --generate-notes
+          gh release upload "$TAG" ./* --clobber
