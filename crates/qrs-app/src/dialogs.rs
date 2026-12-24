@@ -30,6 +30,24 @@ fn noted(pick: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
     got
 }
 
+// Android has no rfd: the pickers find nothing (songs and keys go in the app's files folder, see android.rs)
+#[cfg(target_os = "android")]
+mod rfd {
+    use std::path::{Path, PathBuf};
+    pub struct FileDialog;
+    impl FileDialog {
+        pub fn new() -> Self { FileDialog }
+        pub fn set_title(self, _: &str) -> Self { self }
+        pub fn set_directory(self, _: &Path) -> Self { self }
+        pub fn add_filter(self, _: &str, _: &[&str]) -> Self { self }
+        pub fn pick_folder(self) -> Option<PathBuf> { None }
+        pub fn pick_file(self) -> Option<PathBuf> { None }
+        pub fn pick_files(self) -> Option<Vec<PathBuf>> { None }
+        pub fn set_file_name(self, _: &str) -> Self { self }
+        pub fn save_file(self) -> Option<PathBuf> { None }
+    }
+}
+
 /// A folder of songs, starting at `from` when it's a folder.
 pub fn pick_folder(from: Option<&Path>) -> Option<PathBuf> {
     pick_folder_titled("Add a folder of songs", from)
@@ -83,6 +101,39 @@ pub fn pick_keys_file() -> Option<PathBuf> {
         .set_title("Load a keys file")
         .add_filter("Keys file or RS tool", &["json", "txt", "dll"])
         .add_filter("All files", &["*"]);
+    noted(|| d.pick_file())
+}
+
+/// Guitar tabs to make songs from: PDFs or pictures. Empty: none picked.
+#[cfg(not(target_os = "android"))]
+pub fn pick_tabs() -> Vec<PathBuf> {
+    let title = "Your guitar tabs";
+    if let Some(got) = crate::drive::pick(title) {
+        return got.into_iter().collect();
+    }
+    let t = Instant::now();
+    let got = rfd::FileDialog::new()
+        .set_title(title)
+        .add_filter("Tabs", &crate::tabsong::TAB_FILES)
+        .pick_files()
+        .unwrap_or_default();
+    UNAVAILABLE.store(
+        cfg!(target_os = "linux") && got.is_empty() && t.elapsed() < Duration::from_millis(300),
+        Ordering::Relaxed,
+    );
+    got
+}
+
+/// The recording that goes with a guitar tab.
+#[cfg(not(target_os = "android"))]
+pub fn pick_song() -> Option<PathBuf> {
+    let title = "The same song for quickRS";
+    if let Some(got) = crate::drive::pick(title) {
+        return got;
+    }
+    let d = rfd::FileDialog::new()
+        .set_title(title)
+        .add_filter("Songs", &crate::tabsong::SONG_FILES);
     noted(|| d.pick_file())
 }
 

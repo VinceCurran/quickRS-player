@@ -1260,6 +1260,19 @@ impl PlayerView {
             !self.tab_score.staff(),
         );
         yy += row_h;
+        // the chord boxes over the tab, where the hand moves to a new shape
+        let boxes = self.nota.shapes;
+        self.switch_row(
+            ui,
+            Rect::from_min_max(pos2(lx, yy), pos2(rx, yy + row_h)),
+            "Chord shapes over the tab",
+            "",
+            "",
+            boxes,
+            "nota:shapes",
+            true,
+        );
+        yy += row_h;
         let cy = yy + row_h / 2.0;
         let nr = self.row_name(&p, "Chord names", "K", lx, cy);
         let cw = (rx - nr.max.x - px(12.0)).min((rx - lx) * 0.6);

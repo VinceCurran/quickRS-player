@@ -681,6 +681,8 @@ pub struct Nota {
     pub rests: bool,
     pub beams: bool,
     pub triplets: bool,
+    /// Chord boxes over the tab, where the hand moves to a new shape.
+    pub shapes: bool,
 }
 
 impl Nota {
@@ -693,11 +695,12 @@ impl Nota {
             rests: get("rests"),
             beams: get("beams"),
             triplets: get("triplets"),
+            shapes: get("shapes"),
         }
     }
 
     pub fn to_json(self) -> serde_json::Value {
-        serde_json::json!({"show": self.show, "snap": self.snap, "rests": self.rests, "beams": self.beams, "triplets": self.triplets})
+        serde_json::json!({"show": self.show, "snap": self.snap, "rests": self.rests, "beams": self.beams, "triplets": self.triplets, "shapes": self.shapes})
     }
 }
 
@@ -1384,6 +1387,7 @@ impl PlayerView {
             notation: self.nota.show,
             snap: self.nota.snap,
             beams: self.nota.beams,
+            shapes: self.nota.shapes,
             sel_loop: self.sel_loop,
             sel_slow: self.sel_slow,
             sel_track: self.sel_track,
@@ -2961,6 +2965,10 @@ impl PlayerView {
                 "rests" => {
                     self.nota.rests = !self.nota.rests;
                     ("Rests", self.nota.rests)
+                }
+                "shapes" => {
+                    self.nota.shapes = !self.nota.shapes;
+                    ("Chord shapes", self.nota.shapes)
                 }
                 "beams" => {
                     self.nota.beams = !self.nota.beams;
@@ -4798,6 +4806,7 @@ impl PlayerView {
             notation: self.nota.show,
             snap: self.nota.snap,
             beams: self.nota.beams,
+            shapes: self.nota.shapes,
             sel_loop: self.sel_loop,
             sel_slow: self.sel_slow,
             sel_track: self.sel_track,

@@ -1299,6 +1299,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         let chart = Chart::new(arr, 30.0, &nota);
         let e = emphasis_of(&chart, 10.0, 12.0);
@@ -1322,6 +1323,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         let mut arr = qrs_formats::Arrangement::new("Lead");
         arr.song_length = 10.0;

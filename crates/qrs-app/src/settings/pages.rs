@@ -33,8 +33,9 @@ const KNOB_STYLES: [(&str, &str); 4] = [
     ("chrome", "Chrome"),
     ("vintage", "Vintage"),
 ];
-const NOTATIONS: [(&str, &str); 5] = [
+const NOTATIONS: [(&str, &str); 6] = [
     ("show", "Notation under the tab"),
+    ("shapes", "Chord shapes over the tab"),
     ("snap", "Snap to beats"),
     ("rests", "Rests"),
     ("beams", "Beams & ties"),
@@ -176,7 +177,7 @@ impl SettingsView {
             wd + px(20.0),
             "notation",
             "Fine-tune notation",
-            "snap to beats \u{b7} rests \u{b7} beams & ties \u{b7} triplets",
+            "chord shapes \u{b7} snap to beats \u{b7} rests \u{b7} beams & ties \u{b7} triplets",
         );
         y += h;
         if open {

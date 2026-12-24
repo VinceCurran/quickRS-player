@@ -44,6 +44,8 @@ pub struct AppState {
     pub key_find: crate::keyfile::KeyFind,
     /// The converter (P54.31): psarc songs made into feedpaks on a thread; its folder joins the library when done.
     pub convert: crate::convert::Converter,
+    /// Songs made from printed guitar tabs, on a thread; the library is read again when they are.
+    pub tabs: crate::tabsong::Tabs,
     /// A scan asked for while one was running (folders or keys changed): started when it's done.
     scan_pending: bool,
     /// There was no config.json at the start (the first run: the first-time setup opens, P23.14).
@@ -216,6 +218,7 @@ impl AppState {
             key_watch,
             key_find: Default::default(),
             convert: Default::default(),
+            tabs: Default::default(),
             scan_pending: false,
             first_run,
             whats_new: false,
@@ -280,6 +283,7 @@ impl AppState {
             key_watch: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             key_find: Default::default(),
             convert: Default::default(),
+            tabs: Default::default(),
             scan_pending: false,
             first_run: false,
             whats_new: false,
@@ -332,6 +336,7 @@ impl AppState {
         }
         self.key_find_step();
         self.convert_step();
+        self.tabs_step();
         if self.scan_pending && !self.scanning() {
             self.scan_pending = false;
             self.library
@@ -751,6 +756,30 @@ impl AppState {
             };
             self.say(format!("{msg}{tail}"));
         }
+    }
+
+    /// Read the guitar tabs chosen (Settings › Library), on a thread.
+    #[cfg(not(target_os = "android"))]
+    pub fn make_tab_songs(&mut self) -> Result<(), String> {
+        let ctx = self.ctx.clone();
+        self.tabs.start(move || ctx.request_repaint())
+    }
+
+    /// Guitar tabs read: said, and the songs made from them read into the library.
+    fn tabs_step(&mut self) {
+        let Some(w) = self.tabs.poll() else {
+            return;
+        };
+        crate::applog::write(&format!("tabs: {} made, {} failed", w.made, w.failed));
+        if w.made > 0 {
+            self.scan_soon();
+        }
+        let s = if w.made == 1 { "" } else { "s" };
+        self.say(match (w.made, w.failed) {
+            (0, 0) => "Stopped reading tabs".to_string(),
+            (n, 0) => format!("{n} guitar tab{s} read"),
+            (n, f) => format!("{n} guitar tab{s} read, {f} failed: Settings \u{203a} Library says why"),
+        });
     }
 
     /// The feedpaks in `to` read into the library: added as a song folder unless a library folder holds it already

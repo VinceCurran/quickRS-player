@@ -420,6 +420,7 @@ pub fn cli(argv: &[String]) -> anyhow::Result<()> {
         rests: get("rests"),
         beams: get("beams"),
         triplets: get("triplets"),
+        shapes: get("shapes"),
     };
     let len = arr.song_length;
     let mut chart = super::Chart::new(arr, len, &nota);
@@ -435,6 +436,7 @@ pub fn cli(argv: &[String]) -> anyhow::Result<()> {
         notation: nota.show,
         snap: nota.snap,
         beams: nota.beams,
+        shapes: false,
         sel_loop: false,
         sel_slow: 1.0,
         sel_track: false,
@@ -504,6 +506,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         super::super::Chart::new(arr, len, &nota)
     }
@@ -520,6 +523,7 @@ mod tests {
             notation: true,
             snap: true,
             beams: true,
+            shapes: true,
             sel_loop: false,
             sel_slow: 1.0,
             sel_track: false,

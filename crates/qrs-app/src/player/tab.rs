@@ -17,6 +17,7 @@ use egui::{
 };
 use qrs_formats::Techs;
 use qrs_formats::ascii_tab::section_label;
+use qrs_formats::model::HandShape;
 use qrs_ui::Mat;
 use qrs_ui::icons::Icon;
 use qrs_ui::paint::{self, Fill};
@@ -528,6 +529,8 @@ pub struct TabCtx<'a> {
     pub notation: bool,
     pub snap: bool,
     pub beams: bool,
+    /// Chord boxes over the staff, where the fretting hand moves to a new shape.
+    pub shapes: bool,
     pub sel_loop: bool,
     pub sel_slow: f64,
     pub sel_track: bool,
@@ -552,6 +555,15 @@ pub struct TabCtx<'a> {
     /// The phrases below their top level: (start, level / top), a quiet "lvl 60%" by the bar number of the bar each
     /// starts in (P54.39b, D579). Empty: every phrase at its top, or a chart with one level.
     pub levels: &'a [(f64, f32)],
+}
+
+/// A chord box over the staff (design pixels).
+const BOX_W: f64 = 56.0;
+const BOX_H: f64 = 64.0;
+
+/// A shape of two strings or more (a hand shape of one note needs no box).
+fn is_chord(h: &HandShape) -> bool {
+    h.frets.iter().filter(|f| **f >= 0).count() > 1
 }
 
 pub struct TabView {
@@ -855,7 +867,9 @@ impl TabView {
             } else {
                 end.min(d.time + 4.0 * 60.0 / 120.0)
             };
-            let nb = lower_bound(&chart.btimes, stop) - lower_bound(&chart.btimes, d.time);
+            // (a last bar line past the end of the song: `stop` is before it)
+            let nb =
+                lower_bound(&chart.btimes, stop).saturating_sub(lower_bound(&chart.btimes, d.time));
             out.push(Measure {
                 start: d.time,
                 end: stop.max(d.time + 0.1),
@@ -897,6 +911,12 @@ impl TabView {
             }
     }
 
+    /// Whether the rows keep room for chord boxes: they're on, and the part has chords (not on paper, which has its
+    /// own spacing).
+    fn boxes(c: &TabCtx) -> bool {
+        c.shapes && c.print.is_none() && c.score.tab() && c.chart.shapes.iter().any(is_chord)
+    }
+
     /// Measures packed into rows across `content` (the well's inside, less its padding).
     fn layout(&mut self, ctx: &egui::Context, c: &TabCtx, content: PRect) {
         let chart = c.chart;
@@ -915,6 +935,7 @@ impl TabView {
                 | (c.score as u32) << 3
                 | (!c.lyrics.is_empty() as u32) << 8
                 | (self.even as u32) << 9
+                | (Self::boxes(c) as u32) << 10
                 | text::text_size() << 16,
             chart.rhythm_id,
             (self.width_k.to_bits(), self.height_k.to_bits()),
@@ -952,6 +973,9 @@ impl TabView {
         // above the staff, top down: section labels, chord names, then a line of its own for the bar numbers
         // (compact: the section labels share the chord names' line, and the margins are tighter)
         self.top_m = ipx(if self.compact { 46.0 } else { 72.0 });
+        if Self::boxes(c) {
+            self.top_m += ipx(BOX_H + 4.0); // the chord boxes, between the section labels and the chord names
+        }
         self.band_m = ipx(if self.compact { 26.0 } else { 30.0 });
         // (with the staff shown its rhythm is the one: the tab's own rhythm row would contradict a shuffle, P49)
         let lane_h = if c.notation && chart.rhythm.is_some() && c.score.tab() && !c.score.staff() {
@@ -1956,6 +1980,12 @@ impl TabView {
             bars.draw(&pc, th.bar_line);
             let (r_start, r_end) = (self.measures[row[0]].start, last_m.end);
             let mut pills: Vec<PRect> = Vec::new();
+            // (compact: on the chord names' line, so under the chord boxes)
+            let pill_dy = if self.compact && Self::boxes(c) {
+                ipx(BOX_H + 4.0)
+            } else {
+                0.0
+            };
             for sec in &chart.sections {
                 // section names on small sunken labels at the top of the row
                 if r_start <= sec.start && sec.start < r_end {
@@ -1971,7 +2001,7 @@ impl TabView {
                     );
                     let pill = PRect {
                         x: int_(self.x_of(sec.start, None)) - ipx(4.0),
-                        y: int_(top + 2.0 * s),
+                        y: int_(top + 2.0 * s) + pill_dy,
                         w: name_w + kind_w + ipx(16.0),
                         h: ipx(20.0),
                     };
@@ -2066,6 +2096,47 @@ impl TabView {
                     last_name = Some(shown);
                     last_x = at;
                     last_right = cx + half;
+                }
+            }
+            // chord boxes over the names: where the hand moves to a new shape, and at the start of each row; one
+            // that would sit on the box before it moves over a little, or is left out (the Note & chord tile shows every shape)
+            if Self::boxes(c) && c.ear.is_none() {
+                let (bw, bh) = (ipx(BOX_W), ipx(BOX_H));
+                let by = int_(band_top) - ipx(18.0) - bh;
+                let mut i0 = lower_bound(&chart.shape_starts, r_start - 1e-3);
+                // (a shape still held from the row before is shown again, over this row's first chord)
+                if i0 > 0 && chart.shapes[i0 - 1].end > r_start + 0.05 {
+                    i0 -= 1;
+                }
+                let first = chords.first().map_or(r_start, |c| c.time);
+                let i1 = lower_bound(&chart.shape_starts, r_end - 1e-3);
+                let mut right = f64::MIN;
+                let mut last: Option<&[i32]> = None;
+                for h in chart.shapes[i0..i1.max(i0)].iter().filter(|h| is_chord(h)) {
+                    let cx = self.x_of(
+                        Self::tt(
+                            chart,
+                            c.snap,
+                            if h.start < r_start - 1e-3 { first } else { h.start },
+                        ),
+                        None,
+                    );
+                    if last == Some(h.frets.as_slice()) {
+                        continue;
+                    }
+                    let bx = (cx - bw / 2.0).max(right);
+                    if bx > cx - bw * 0.15 {
+                        continue;
+                    }
+                    let r = PRect {
+                        x: int_(bx),
+                        y: by,
+                        w: bw,
+                        h: bh,
+                    };
+                    super::shapes_tile::draw_tab_box(&pc, r.rect(), h, n_strings as usize, chart.arr.capo);
+                    right = r.right() + ipx(2.0);
+                    last = Some(&h.frets);
                 }
             }
             // the cursor, under the notes so their knock-outs mask it instead of it slicing through digits
@@ -2930,6 +3001,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         let chart = Chart::new(arr, 120.0, &nota);
         let ctx = egui::Context::default();
@@ -2948,6 +3020,7 @@ mod tests {
                     notation: false,
                     snap: false,
                     beams: true,
+                    shapes: true,
                     sel_loop: true,
                     sel_slow: 1.0,
                     sel_track: false,
@@ -2997,6 +3070,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         let chart = Chart::new(arr, 60.0, &nota);
         let ctx = egui::Context::default();
@@ -3016,6 +3090,7 @@ mod tests {
                     notation: true,
                     snap: false,
                     beams: true,
+                    shapes: true,
                     sel_loop: false,
                     sel_slow: 1.0,
                     sel_track: false,
@@ -3141,6 +3216,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         let chart = Chart::new(arr, 66.0, &nota);
         let ctx = egui::Context::default();
@@ -3166,6 +3242,7 @@ mod tests {
                             notation: true,
                             snap: false,
                             beams: true,
+                            shapes: true,
                             sel_loop: false,
                             sel_slow: 1.0,
                             sel_track: false,
@@ -3221,6 +3298,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         let chart = Chart::new(arr, 60.0, &nota);
         let words: Vec<RawSyllable> = (0..20)
@@ -3250,6 +3328,7 @@ mod tests {
                     notation: true,
                     snap: false,
                     beams: true,
+                    shapes: true,
                     sel_loop: false,
                     sel_slow: 1.0,
                     sel_track: false,

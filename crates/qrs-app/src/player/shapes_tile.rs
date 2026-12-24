@@ -261,7 +261,12 @@ pub fn geom(h: &Hold, n: usize, capo: i32, from_capo: bool, around: bool) -> Box
 /// A chart's hand shape as this tile's chord box (P54.39b, D583: the Note & chord tile drew its own from the nut
 /// under a capo, so one screen drew one shape two ways): `n` strings, the chart's capo.
 pub fn draw_hand_box(p: &egui::Painter, rect: Rect, sh: &HandShape, n: usize, capo: i32) {
-    let h = Hold {
+    draw_box(p, rect, &geom(&as_hold(sh), n, capo, super::from_capo(), false), false);
+}
+
+/// A chart hand shape as a hold.
+fn as_hold(sh: &HandShape) -> Hold {
+    Hold {
         start: sh.start,
         end: sh.end,
         name: sh.name.clone(),
@@ -270,8 +275,35 @@ pub fn draw_hand_box(p: &egui::Painter, rect: Rect, sh: &HandShape, n: usize, ca
         pos: sh.frets.iter().copied().filter(|&f| f > 0).min().unwrap_or(1),
         arpeggio: sh.arpeggio,
         notes: Vec::new(),
-    };
-    draw_box(p, rect, &geom(&h, n, capo, super::from_capo(), false), false);
+    }
+}
+
+/// The same over the tab: a small sunken box with the finger numbers in a line under the strings, as its dots are
+/// too small to hold them.
+pub fn draw_tab_box(p: &egui::Painter, rect: Rect, sh: &HandShape, n: usize, capo: i32) {
+    let th = t();
+    paint::inset(p, rect, Some(8.0), 3.0, paint::Fill::Base);
+    let g = geom(&as_hold(sh), n, capo, super::from_capo(), false);
+    let inner = Rect::from_min_max(
+        pos2(rect.min.x + px(2.0), rect.min.y + px(5.0)),
+        pos2(rect.max.x - px(6.0), rect.max.y - px(13.0)),
+    );
+    let (left, dx) = draw_box(p, inner, &g, true);
+    for d in g.dots.iter().filter(|d| (0..=4).contains(&d.finger)) {
+        let finger = if d.finger == 0 {
+            "T".to_string()
+        } else {
+            d.finger.to_string()
+        };
+        text::draw(
+            p,
+            &finger,
+            pos2(left + d.string as f32 * dx, rect.max.y - px(6.5)),
+            Align2::CENTER_CENTER,
+            Style::new(9.0, 800, th.text_2),
+            None,
+        );
+    }
 }
 
 /// A hold as the chord tile's hand shape, to be named the way the chord tile names it (P54.9, D424).
@@ -331,7 +363,8 @@ impl ShapesTile {
 
 /// Draw a chord box in `rect` (the marks above and the fret number at the side inside it). `strong`: the shape now
 /// (accent dots, finger numbers), else a quieter one.
-fn draw_box(p: &egui::Painter, rect: Rect, g: &BoxGeom, strong: bool) {
+/// Where the strings came out: the lowest one's x and the gap between them.
+fn draw_box(p: &egui::Painter, rect: Rect, g: &BoxGeom, strong: bool) -> (f32, f32) {
     let th = t();
     let big = rect.height() >= px(80.0);
     let mark_h = if big { px(14.0) } else { px(11.0) };
@@ -447,6 +480,7 @@ fn draw_box(p: &egui::Painter, rect: Rect, g: &BoxGeom, strong: bool) {
             );
         }
     }
+    (left, dx)
 }
 
 impl PlayerView {

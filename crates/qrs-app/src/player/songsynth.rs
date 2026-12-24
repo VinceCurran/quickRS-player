@@ -543,6 +543,7 @@ mod tests {
                 rests: true,
                 beams: true,
                 triplets: true,
+                shapes: true,
             };
             crate::player::Chart::new(arr, 30.0, &nota)
         };

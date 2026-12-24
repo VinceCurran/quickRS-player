@@ -3431,6 +3431,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         Chart::new(arr, 30.0, &nota)
     }
@@ -3458,6 +3459,7 @@ mod tests {
             rests: true,
             beams: true,
             triplets: true,
+            shapes: true,
         };
         let chart = Chart::new(arr, 30.0, &nota);
         let riff = Riff {
