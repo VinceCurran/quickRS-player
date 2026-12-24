@@ -145,8 +145,8 @@ jobs:
 
   mac:
     needs: name
-    # Intel: GitHub's Apple Silicon machines weren't to be had (three jobs in a row, 2026-12-24); either builds both
-    runs-on: macos-15-intel
+    # (macos-15, arm and Intel, got no machine from GitHub four times on 2026-12-24)
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -240,7 +240,11 @@ jobs:
   # the only job that can write, and it runs none of the repository's code
   release:
     needs: [name, linux, windows, mac, android]
-    if: github.ref_type == 'tag'
+    # GitHub is often out of Macs, so the rest is published without the Mac app; "Re-run failed jobs" on the run's page
+    # adds it later
+    if: >-
+      !cancelled() && github.ref_type == 'tag' && needs.linux.result == 'success' &&
+      needs.windows.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -258,6 +262,7 @@ jobs:
         run: |
           cd files
           rm -f ./*-testkey.apk
+          ls ./*-macos-* > /dev/null 2>&1 || echo "::warning::No Mac app this time: use Re-run failed jobs to add it."
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
           pre=(); case "$TAG" in *-*) pre=(--prerelease) ;; esac
