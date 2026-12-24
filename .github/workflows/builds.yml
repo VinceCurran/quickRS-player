@@ -204,7 +204,7 @@ jobs:
           command -v cargo-apk > /dev/null || cargo install cargo-apk --version 0.10.0 --locked
           keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass throwaway -keypass throwaway \
             -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=quickRS test build"
-          CARGO_APK_RELEASE_KEYSTORE="$RUNNER_TEMP/test.keystore" CARGO_APK_RELEASE_KEYSTORE_PASS=throwaway \
+          CARGO_APK_RELEASE_KEYSTORE="$RUNNER_TEMP/test.keystore" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=throwaway \
             cargo apk build -p qrs-app --lib --release
       - name: Sign
         env:
