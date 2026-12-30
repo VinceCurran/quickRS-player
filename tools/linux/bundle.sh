@@ -50,6 +50,7 @@ for b in "${bins[@]}"; do
     install -m 755 "target/dist/$b" "$app/usr/bin/$b"
     strip "$app/usr/bin/$b" 2>/dev/null || true
 done
+bash tools/licences.sh "$app/usr/share/licenses/quickrs"
 cat > "$app/quickrs.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -99,6 +100,7 @@ mkdir -p "$stage"
 cp -r "$app"/usr/bin/* "$stage/"
 cp "$app/quickrs.desktop" "$app/quickrs.png" "$stage/"
 cp tools/linux/README-linux.txt "$stage/README.txt"
+bash tools/licences.sh "$stage/licences"
 tar -C "$out" -czf "$out/$tarname" "quickRS-$name"
 rm -rf "$stage" "$app"
 
