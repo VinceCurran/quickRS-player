@@ -224,6 +224,17 @@ jobs:
             -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=quickRS test build"
           CARGO_APK_RELEASE_KEYSTORE="$RUNNER_TEMP/test.keystore" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=throwaway \
             cargo apk build -p qrs-app --lib --release
+      # (cargo-apk packs one assets folder, and wants it there in every build: added to its finished package instead)
+      - name: Licences
+        run: |
+          bash tools/licences.sh "$RUNNER_TEMP/apk/assets/licences"
+          apk="$PWD/target/release/apk/quickRS.apk"
+          (cd "$RUNNER_TEMP/apk" && zip -q -r "$apk" assets)
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/zipalign" -f -P 16 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/test.keystore" --ks-pass pass:throwaway --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$apk.idsig"
+          unzip -l "$apk" | grep assets/licences/quickRS.txt
       - name: Sign
         env:
           NAME: ${{ needs.name.outputs.name }}
